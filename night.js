@@ -12,7 +12,7 @@ var __NIGHT = (function () {
     torch.castShadow = d;
     if (d) {
       torch.shadow.autoUpdate = false; // no cube shadow passes while the torch is off; update() switches it on at night
-      torch.shadow.mapSize.set(512, 512); torch.shadow.bias = -0.002; torch.shadow.camera.near = 0.3; torch.shadow.camera.far = look.torch.distance; }
+      torch.shadow.mapSize.set(256, 256); torch.shadow.bias = -0.002; torch.shadow.camera.near = 0.3; torch.shadow.camera.far = look.torch.distance; }
     return d;
   };
   N.init = function (sc, h, s, lk, opts) {
@@ -48,6 +48,7 @@ var __NIGHT = (function () {
     let rm = [];
     try { rm = (mkDummies && mkDummies()) || []; } catch (e) { N.warmError = String(e); }
     N.warmDummies = rm.length;
+    N.tune();
     N.t = 1; N.manualK = false; N.update(0, 0, 0);
     try {
       const pr = O.renderer.info.programs; N.warmProgs = [pr ? pr.length : -1];
@@ -59,6 +60,9 @@ var __NIGHT = (function () {
     prepEyes();
     N.t = t0; N.target = tg; N.manualK = mk; N.update(0, 0, 0);
   };
+  // Perf audit fix 3: dense instanced plants (grass, flowers) stop casting shadows; they were drawn again into the
+  // 1024 sun shadow map and the torch cube shadow. castShadow on a mesh is not part of any program key, so no recompile.
+  N.tune = function () { let n = 0; scene.traverse(o => { if (o.isInstancedMesh && o.count >= 40 && o.castShadow) { o.castShadow = false; n++; } }); N.tuned = n; };
   // theme code reports the daytime background / fog (these are what t=0 shows)
   N.setDay = function (bg, fog, isVoid) { if (!N.ready) return; N.rearm(24); dayBg.set(bg); dayFog.set(fog); voidTheme = !!isVoid; };
   N.go = function (target, seconds) { N.target = target; N.rate = seconds > 0 ? 1 / seconds : 1e9; if (!(seconds > 0)) N.t = target; };
