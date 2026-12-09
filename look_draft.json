@@ -1,0 +1,24 @@
+{
+ "day": {
+  "sky": "#a9c4ff",
+  "skyK": 0.8,
+  "sun": "#ffdcae",
+  "sunK": 2.8
+ },
+ "night": {
+  "sky": "#24386e",
+  "skyK": 0.22,
+  "sun": "#8fa8ff",
+  "sunK": 0.4,
+  "torch": {
+   "color": "#ffc98a",
+   "watts": 4200,
+   "cutoff": 10.0,
+   "height": 3.2
+  },
+  "eyes": {
+   "color": "#ffd25a",
+   "strength": 6
+  }
+ }
+}
