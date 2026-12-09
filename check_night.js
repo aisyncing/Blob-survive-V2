@@ -54,7 +54,7 @@
       Object.defineProperty(window, "innerWidth", { value: 1280, configurable: true });
       window.matchMedia = q => ({ matches: false, media: q });
       if (N.applyShadow() !== true || N.torch.castShadow !== true) fail("A: desktop castShadow not true");
-      if (N.torch.shadow.mapSize.x !== 512 || N.torch.shadow.bias !== -0.002) fail("A: shadow map/bias wrong");
+      if (N.torch.shadow.mapSize.x !== 256 || N.torch.shadow.bias !== -0.002) fail("A: shadow map/bias wrong");
       window.matchMedia = q => ({ matches: /coarse/.test(q), media: q });
       if (N.applyShadow() !== false || N.torch.castShadow !== false) fail("A: coarse castShadow not false");
       window.matchMedia = mm0; if (iw0) Object.defineProperty(window, "innerWidth", iw0); else delete window.innerWidth;

@@ -15,9 +15,8 @@ rep('A.shadow.mapSize.set(2048,2048)', 'A.shadow.mapSize.set(1024,1024)', 'sunSh
 
 // Fix 4a: blobs switch to their existing low-detail body sooner (was small 10, mid 13, big 16 units from the camera target)
 rep('eP={small:10,mid:13,big:16}', 'eP={small:7,mid:9,big:11}', 'lod');
-// Fix 4b: blob bodies cast real shadows only at night (the torch's long shadows, approved look); by day their ground disc is enough.
-// castShadow is not part of any program key, so toggling it does not recompile.
-rep('let s=n>eP[A.tier]-(this.lodFar?nP:0);', 'let s=n>eP[A.tier]-(this.lodFar?nP:0);this.body.castShadow=typeof __NIGHT<"u"&&__NIGHT.t>.01;', 'blobShadow');
+// Fix 4b (blob body shadows only at night) was dropped: toggling castShadow at dusk built 2 new shadow programs
+// (depth + distance) on Night 1 -- a small stutter. Blob bodies keep casting shadows all the time.
 
 // Fix 6: stop allocating constant vectors every frame in the arm/gun code
 const a0 = s.indexOf('function __arms(hero,d,reload,kick){'); if (a0 < 0) throw new Error('arms not found');
