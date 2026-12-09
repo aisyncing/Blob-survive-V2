@@ -1,5 +1,5 @@
 {
- "_note": "Approved by the user 2026-12-09 from preview_sheet_torch.png (Blender 5.3 EEVEE, AgX). hemiK/sunK are multipliers on each light's daytime intensity (Blender world 0.14 vs 0.8, sun 0.32 vs 2.8). Torch: Blender 1600 W point light with 12 m cutoff; the three.js intensity/distance/decay below are a starting conversion and MUST be tuned by side-by-side comparison with preview_night.png (plan Task 4 step 6), not by formula. Torch position is in hero torso-local space, on the free-hand side (arm index 1, negative x), flame at world height ~2.7.",
+ "_note": "Approved by the user 2026-12-09 from preview_sheet_torch.png (Blender 5.3 EEVEE, AgX). hemiK/sunK are multipliers on each light's daytime intensity (Blender world 0.14 vs 0.8, sun 0.32 vs 2.8). Torch: Blender 1600 W point light with 12 m cutoff; the three.js intensity/distance/decay below are a starting conversion and MUST be tuned by side-by-side comparison with preview_night.png (plan Task 4 step 6), not by formula. Torch position is in hero torso-local space, on the free-hand side (arm index 1, negative x), flame at world height ~2.7. Tuned in-game 2026-12-09 by side-by-side with preview_night.png: renderer exposure 0.2 at full night (darkens stage lamps/emissives/toon shading together), torch intensity 6 (divided by exposure at runtime), distance 10, decay 2.",
  "hemiSky": "#1c2d5e",
  "hemiGround": "#0d1a12",
  "hemiK": 0.175,
@@ -9,6 +9,23 @@
  "fog": "#070b14",
  "fogNear": 34,
  "fogFar": 86,
- "torch": { "color": "#ffa95a", "intensity": 60, "distance": 14, "decay": 1.6, "y": 2.7, "local": [-0.75, 2.7, 0.25], "flicker": 0.12, "shadowDesktop": true },
- "eyes": { "color": "#ffd25a", "strength": 6 }
+ "torch": {
+  "color": "#ffa95a",
+  "intensity": 6,
+  "distance": 10,
+  "decay": 2,
+  "y": 2.7,
+  "local": [
+   -0.75,
+   2.7,
+   0.25
+  ],
+  "flicker": 0.12,
+  "shadowDesktop": true
+ },
+ "eyes": {
+  "color": "#ffd25a",
+  "strength": 6
+ },
+ "exposure": 0.2
 }

@@ -19,7 +19,7 @@ rep('var BP=new Se(.22,12,8)', night + glue + 'var BP=new Se(.22,12,8)', 'insert
 
 rep('e.add(new lr("#a9c4ff","#3f5e37",.8));', 'let __hemi=new lr("#a9c4ff","#3f5e37",.8);e.add(__hemi);', 'hemi');
 rep('return{renderer:t,scene:e,camera:n,sun:A',
-    '__NIGHT.init(e,__hemi,A,__NLOOK,{Col:It,V3:I,PL:jn,extras:[__rim,__fill,__spot],eyeGeos:()=>kA.ready?Object.values(kA.bodies).flatMap(b=>[b.geo,b.lowGeo]):[]});return{renderer:t,scene:e,camera:n,sun:A', 'init');
+    '__NIGHT.init(e,__hemi,A,__NLOOK,{renderer:t,Col:It,V3:I,PL:jn,extras:[__rim,__fill,__spot],eyeGeos:()=>kA.ready?Object.values(kA.bodies).flatMap(b=>[b.geo,b.lowGeo]):[]});return{renderer:t,scene:e,camera:n,sun:A', 'init');
 rep('Y.userData.i0??=Y.intensity,Y.intensity=Y.userData.i0*(T==="ruins"?.55:1))',
     'Y.userData.i0??=Y.intensity,Y.userData.dayI=Y.userData.i0*(T==="ruins"?.55:1),Y.intensity=Y.userData.dayI)', 'theme intensity');
 rep('e.fog.color.set(T==="void"?"#000000":"#1b2a33")',

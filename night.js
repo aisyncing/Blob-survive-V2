@@ -1,7 +1,7 @@
 // Night lighting. Defines global __NIGHT. Library classes come in through opts so this file has no imports:
 // opts = { Col: Color, V3: Vector3, PL: PointLight, extras: [lights scaled by sunK], eyeGeos: () => [BufferGeometry] }
 var __NIGHT = (function () {
-  const N = { lampK: 0.3, lampMul: 1, t: 0, target: 0, rate: 0, torchK: 0, manualK: false, anchor: null, ready: false };
+  const N = { lampK: 0.1, lampMul: 1, t: 0, target: 0, rate: 0, torchK: 0, manualK: false, anchor: null, ready: false };
   let scene, hemi, sun, look, O, torch, dayBg, dayFog, voidTheme = false, c0, c1, tmp, v3, eyeState = null, eyeT = -1, clock = 0;
   const lerp = (a, b, t) => a + (b - a) * t;
   N.isDesktop = () => { try { return !matchMedia("(pointer:coarse)").matches && innerWidth >= 900; } catch (e) { return false; } };
@@ -56,7 +56,8 @@ var __NIGHT = (function () {
     clock += dt;
     if (N.t !== N.target) { const d = N.rate * dt; N.t = N.target > N.t ? Math.min(N.target, N.t + d) : Math.max(N.target, N.t - d); }
     const t = N.t;
-    N.lampMul = lerp(1, N.lampK, t); // stage lamps (nested point lights) flicker in the game code; it multiplies by this
+    N.lampMul = lerp(1, N.lampK, t);
+    if (O.renderer) O.renderer.toneMappingExposure = lerp(1, look.exposure ?? 1, t); // darkens lamps, emissives and toon shading together; the torch is boosted to compensate // stage lamps (nested point lights) flicker in the game code; it multiplies by this
     // day lights
     for (let i = 0; i < N.lights.length; i++) {
       const l = N.lights[i], u = l.userData, K = i === 0 ? look.hemiK : look.sunK;
@@ -78,7 +79,7 @@ var __NIGHT = (function () {
       else v3.set(heroX + look.torch.local[0], look.torch.local[1], heroZ + look.torch.local[2]);
       const fl = look.torch.flicker, c = clock;
       const f = 0.5 * Math.sin(c * 9.3) + 0.3 * Math.sin(c * 23.7 + 1.3) + 0.2 * (Math.random() * 2 - 1);
-      torch.intensity = look.torch.intensity * N.torchK * (1 + fl * f);
+      torch.intensity = look.torch.intensity * N.torchK * (1 + fl * f) / lerp(1, look.exposure ?? 1, t);
       torch.position.set(v3.x + 0.03 * Math.sin(c * 7.1), v3.y + 0.03 * Math.sin(c * 11.3 + 2), v3.z + 0.03 * Math.sin(c * 8.9 + 4));
     }
     eyes(t);
