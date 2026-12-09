@@ -30,15 +30,27 @@ var __NIGHT = (function () {
     prepEyes();
   };
   // Compile every material's program once with the night state applied, then restore day (called once after the scene is built).
-  N.warm = function (camera) {
+  // mkDummies() (optional) adds temporary visible meshes that use the real critter materials/geometries (one per tier) and returns
+  // remove functions, so their programs (main pass and torch-shadow "distance" pass) are built at load, not on the first night frame.
+  // arm(): run warm() on the first update() (the first game frame, before its render) so the scene already holds the theme's lamps and the
+  // programs match the runtime light set; warming at scene-build time produced programs with different light counts.
+  let armed = null;
+  N.arm = function (camera, mkDummies) { armed = [camera, mkDummies]; };
+  N.warm = function (camera, mkDummies) {
     if (!N.ready || !O.renderer || !O.renderer.compile) return;
     const t0 = N.t, tg = N.target, mk = N.manualK;
+    let rm = [];
+    try { rm = (mkDummies && mkDummies()) || []; } catch (e) { N.warmError = String(e); }
+    N.warmDummies = rm.length;
     N.t = 1; N.manualK = false; N.update(0, 0, 0);
     try {
-      O.renderer.compile(scene, camera);
+      const pr = O.renderer.info.programs; N.warmProgs = [pr ? pr.length : -1];
+      O.renderer.compile(scene, camera); N.warmProgs.push(pr ? pr.length : -1);
       // compile() skips the shadow pass, whose point-light "distance" programs would otherwise build on the first night frame
-      if (torch.castShadow) { torch.shadow.needsUpdate = true; O.renderer.render(scene, camera); }
+      if (torch.castShadow) { torch.shadow.needsUpdate = true; O.renderer.render(scene, camera); N.warmProgs.push(pr ? pr.length : -1); }
     } catch (e) {}
+    for (const f of rm) { try { f(); } catch (e) {} }
+    prepEyes();
     N.t = t0; N.target = tg; N.manualK = mk; N.update(0, 0, 0);
   };
   // theme code reports the daytime background / fog (these are what t=0 shows)
@@ -50,9 +62,6 @@ var __NIGHT = (function () {
     N.t = 0; N.target = 0; N.torchK = 0; N.manualK = false;
     if (N.ready) N.update(0, 0, 0);
   };
-  // Day-time touch of the torch shadow pass (one cube-map render on the next frame) so shadow programs for newly seen materials
-  // build while it is bright, not on the first night frame. The game glue calls it at each wave start.
-  N.touchShadow = function () { if (N.ready && torch.castShadow && N.t === 0) torch.shadow.needsUpdate = true; };
   // Scan the dark eye vertices once (at init, or the first day frame the critter geometries exist), never on a night frame.
   N.eyeScans = 0;
   function prepEyes() {
@@ -77,6 +86,7 @@ var __NIGHT = (function () {
   }
   N.update = function (dt, heroX, heroZ, torso) {
     if (!N.ready) return;
+    if (armed) { const a = armed; armed = null; N.warm(a[0], a[1]); }
     clock += dt;
     if (N.t !== N.target) { const d = N.rate * dt; N.t = N.target > N.t ? Math.min(N.target, N.t + d) : Math.max(N.target, N.t - d); }
     const t = N.t;

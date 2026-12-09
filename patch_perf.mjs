@@ -10,7 +10,7 @@ const rep = (a, b, tag) => { const n = s.split(a).length - 1; if (n !== 1) throw
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const perf = fs.readFileSync(path.join(dir, 'perf.js'), 'utf8');
 rep('var BP=new Se(.22,12,8)', perf + 'var BP=new Se(.22,12,8)', 'insert perf');
-rep('__NIGHT.warm(n);return{renderer:t,scene:e,camera:n,sun:A', '__NIGHT.warm(n);__PERF.init(t,e);return{renderer:t,scene:e,camera:n,sun:A', 'init');
+rep('return a});return{renderer:t,scene:e,camera:n,sun:A', 'return a});__PERF.init(t,e);return{renderer:t,scene:e,camera:n,sun:A', 'init');
 rep('function Am(i){let t=Math.max(0,i-yw)', 'function Am(i){__PERF.frame(i);let t=Math.max(0,i-yw)', 'frame');
 rep('requestAnimationFrame(Am);window.__hero={', '__PERF.ctx=()=>({wave:zA.wave.n,night:__NIGHT.target===1,live:ri.length});requestAnimationFrame(Am);window.__hero={', 'ctx');
 fs.writeFileSync(outp, s); console.log('ok', s.length);
