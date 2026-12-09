@@ -44,7 +44,7 @@
       const d0 = N.lights[0].userData.dayI;
       if (!near(hemi().intensity, d0 * 0.175, 1e-4)) fail("A: hemi " + hemi().intensity + " != " + d0 * 0.175);
       if (!near(sunL().intensity, sunL().userData.dayI * 0.114, 1e-4)) fail("A: sun intensity " + sunL().intensity);
-      if (!N.torch.visible) fail("A: torch not visible");
+      if (!(N.torch.intensity > 0)) fail("A: torch not lit");
       let tw = torchWorld(), p = N.torch.position, dist = Math.hypot(p.x - tw[0], p.y - tw[1], p.z - tw[2]);
       L("A torch=" + [p.x, p.y, p.z].map(v => v.toFixed(2)) + " anchor=" + tw.map(v => v.toFixed(2)) + " dist=" + dist.toFixed(3) + " intensity=" + N.torch.intensity.toFixed(1) + " castShadow=" + N.torch.castShadow + " innerWidth=" + innerWidth);
       if (dist > 0.2) fail("A: torch " + dist.toFixed(3) + " from anchor");
@@ -68,7 +68,7 @@
       step(2.5);
       if (N.t !== 0) fail("B: t=" + N.t + " after dawn, want 0");
       if (!dayAll()) fail("B: lights not at day values");
-      if (N.torch.visible) fail("B: torch still visible");
+      if (N.torch.intensity !== 0) fail("B: torch still lit");
       const bgd = S.scene.background; if (!near(bgd.r, new bgd.constructor("#16232e").r, 1e-4)) fail("B: background not day colour");
 
       // C: restart during night
@@ -90,7 +90,7 @@
       if (!near(hemi().intensity, i0 * 0.55 * 0.175, 1e-4)) fail("E: ruins hemi " + hemi().intensity);
       H.arena.setStage("void"); upd();
       if (hemi().visible || sunL().visible) fail("E: void lights visible");
-      if (!N.torch.visible) fail("E: void torch hidden");
+      if (!(N.torch.intensity > 0)) fail("E: void torch not lit");
       H.player.x = 5; H.player.y = -3; H.heroes[0].root.position.set(5, 0, -3); H.heroes[0].root.updateMatrixWorld(true); upd();
       tw = torchWorld(); p = N.torch.position; dist = Math.hypot(p.x - tw[0], p.y - tw[1], p.z - tw[2]);
       L("E void torch=" + [p.x, p.y, p.z].map(v => v.toFixed(2)) + " dist=" + dist.toFixed(3));

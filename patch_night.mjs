@@ -13,13 +13,13 @@ const look = JSON.stringify(JSON.parse(fs.readFileSync(path.join(dir, 'night_loo
 
 // events: dusk on the clear before a night wave, dawn on a night clear; never during tutorial or practice
 const glue = `var __NLOOK=${look};
-function __nightEvt(e){if(Ci.active||ce.mode!=="run")return;if(e.type==="clear"){if(e.night)__NIGHT.go(0,2);else if(__WD.isNight(e.n+1))__NIGHT.go(1,3)}else if(e.type==="wave"&&e.night&&__NIGHT.target!==1)__NIGHT.go(1,1)}
+function __nightEvt(e){if(e.type==="wave")__NIGHT.touchShadow();if(Ci.active||ce.mode!=="run")return;if(e.type==="clear"){if(e.night)__NIGHT.go(0,2);else if(__WD.isNight(e.n+1))__NIGHT.go(1,3)}else if(e.type==="wave"&&e.night&&__NIGHT.target!==1)__NIGHT.go(1,1)}
 `;
 rep('var BP=new Se(.22,12,8)', night + glue + 'var BP=new Se(.22,12,8)', 'insert night');
 
 rep('e.add(new lr("#a9c4ff","#3f5e37",.8));', 'let __hemi=new lr("#a9c4ff","#3f5e37",.8);e.add(__hemi);', 'hemi');
 rep('return{renderer:t,scene:e,camera:n,sun:A',
-    '__NIGHT.init(e,__hemi,A,__NLOOK,{renderer:t,Col:It,V3:I,PL:jn,extras:[__rim,__fill,__spot],eyeGeos:()=>kA.ready?Object.values(kA.bodies).flatMap(b=>[b.geo,b.lowGeo]):[]});return{renderer:t,scene:e,camera:n,sun:A', 'init');
+    '__NIGHT.init(e,__hemi,A,__NLOOK,{renderer:t,Col:It,V3:I,PL:jn,extras:[__rim,__fill,__spot],eyeGeos:()=>kA.ready?Object.values(kA.bodies).flatMap(b=>[b.geo,b.lowGeo]):[]});__NIGHT.warm(n);return{renderer:t,scene:e,camera:n,sun:A', 'init');
 rep('Y.userData.i0??=Y.intensity,Y.intensity=Y.userData.i0*(T==="ruins"?.55:1))',
     'Y.userData.i0??=Y.intensity,Y.userData.dayI=Y.userData.i0*(T==="ruins"?.55:1),Y.intensity=Y.userData.dayI)', 'theme intensity');
 rep('e.fog.color.set(T==="void"?"#000000":"#1b2a33")',
