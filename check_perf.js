@@ -19,7 +19,7 @@
       if (N.torch.intensity !== 0) fail("torch intensity " + N.torch.intensity + " at t=0, want 0");
       if (!S.scene.children.includes(N.torch) && !(() => { let f = false; S.scene.traverse(o => { if (o === N.torch) f = true; }); return f; })()) fail("torch not in scene");
       // eye scan done at init, not on a night frame
-      L("eyeScans@load=" + N.eyeScans + " warmDummies=" + N.warmDummies + " warmError=" + N.warmError + " warmProgs=" + JSON.stringify(N.warmProgs) + " dummiesTier=" + 3);
+      L("eyeScans@load=" + N.eyeScans + " warmDummies=" + N.warmDummies + " warmError=" + N.warmError + " warmProgs=" + JSON.stringify(N.warmProgs) + " warmCount=" + N.warmCount);
 
       R.render = () => {};
       let T = performance.now(), god = false, sim = 0, killAt = 0.8, frameIdx = 0;
@@ -36,7 +36,7 @@
       const step = sec => { for (let k = 0, n = Math.round(sec * 60); k < n; k++) frame(); };
       const lights = () => { let n = 0; S.scene.traverse(o => { if (o.isLight && o.visible) n++; }); return n; };
       const realRender = () => { const a = performance.now(); render0.call(R, S.scene, S.camera); return performance.now() - a; };
-      const snap = tag => { const ms = realRender(), s = { tag, progs: R.info.programs.length, lights: lights(), renderMs: +ms.toFixed(1), cast: N.torch.castShadow }; Object.defineProperty(s, "keys", { value: R.info.programs.map(p => p.id + ":" + String(p.cacheKey)) }); out.table.push(s); return s; };
+      const snap = tag => { const ms = realRender(), s = { tag, progs: R.info.programs.length, lights: lights(), renderMs: +ms.toFixed(1), cast: N.torch.castShadow }; Object.defineProperty(s, "keys", { value: R.info.programs.map(p => String(p.cacheKey)) }); out.table.push(s); return s; };
 
       H.setMode("play"); H.choose(0); H.run.mode = "run";
       H.startRun(); H.tutorial.skip(); god = true;
@@ -83,6 +83,11 @@
       L("programs pre/night/dawn=" + [pre.progs, night.progs, dawn.progs] + " newAtDusk=" + nDusk.length + " newAtDawn=" + nDawn.length);
       if (nDusk.length) L("NEW@dusk tiers=" + JSON.stringify(night.tiers) + " :: " + nDusk.join(" || "));
       if (nDawn.length) L("NEW@dawn tiers=" + JSON.stringify(tiers()) + " :: " + nDawn.join(" || "));
+      // side-by-side: for each new program, the closest same-kind program that already existed, and the differing comma-separated key fields
+      { const c = {}; S.scene.traverse(o => { if (o.isLight && o.visible) c[o.type] = (c[o.type] || 0) + 1; }); L("lights now=" + JSON.stringify(c) + " warmSig=" + N.warmSig + " warmedLights=" + JSON.stringify(N.warmSig)); }
+      for (const nk of nDusk) { const nf = nk.split(","); let best = null;
+        for (const pk of pre.keys) { const pf = pk.split(","); if (pf[0] !== nf[0] || pf.length !== nf.length) continue; const d = []; for (let i = 0; i < nf.length; i++) if (nf[i] !== pf[i]) d.push(i + ":" + pf[i] + "->" + nf[i]); if (!best || d.length < best.d.length) best = { pk, d }; }
+        L("DIFF new " + nk.split(",")[0] + " vs closest existing: " + (best ? best.d.join(" ") + " (existing " + best.pk.slice(0, 12) + ")" : "no same-kind program existed")); }
       if (nDusk.length) fail(nDusk.length + " new programs at dusk/Night 1 (tiers " + JSON.stringify(night.tiers) + "): " + nDusk.join(" || "));
       if (nDawn.length) fail(nDawn.length + " new programs at dawn (tiers " + JSON.stringify(tiers()) + "): " + nDawn.join(" || "));
       if (night.lights !== pre.lights || dawn.lights !== pre.lights) fail("visible light count changed " + [pre.lights, night.lights, dawn.lights]);

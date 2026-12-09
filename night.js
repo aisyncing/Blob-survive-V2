@@ -34,10 +34,16 @@ var __NIGHT = (function () {
   // remove functions, so their programs (main pass and torch-shadow "distance" pass) are built at load, not on the first night frame.
   // arm(): run warm() on the first update() (the first game frame, before its render) so the scene already holds the theme's lamps and the
   // programs match the runtime light set; warming at scene-build time produced programs with different light counts.
-  let armed = null;
-  N.arm = function (camera, mkDummies) { armed = [camera, mkDummies]; };
+  // Program cache keys include the scene's light counts, which differ per stage (and between the menu and a run), so warm() is re-armed at
+  // run start / game over / theme change and only does work when the visible-light signature differs from the last warm.
+  let armed = null, armArgs = null, armDelay = 0, lastSig = "";
+  N.arm = function (camera, mkDummies) { armArgs = [camera, mkDummies]; armed = armArgs; armDelay = 0; };
+  // delay: frames to wait so the run's camera has settled (the light counts in the program key depend on it)
+  N.rearm = function (delay) { if (armArgs) { armed = armArgs; armDelay = delay || 0; } };
+  const lightSig = () => { const c = {}; scene.traverse(o => { if (o.isLight && o.visible) c[o.type] = (c[o.type] || 0) + 1; }); return JSON.stringify(c) + (torch.castShadow ? "s" : ""); };
   N.warm = function (camera, mkDummies) {
     if (!N.ready || !O.renderer || !O.renderer.compile) return;
+    const sig = lightSig(); lastSig = sig; N.warmSig = sig; N.warmCount = (N.warmCount || 0) + 1;
     const t0 = N.t, tg = N.target, mk = N.manualK;
     let rm = [];
     try { rm = (mkDummies && mkDummies()) || []; } catch (e) { N.warmError = String(e); }
@@ -54,7 +60,7 @@ var __NIGHT = (function () {
     N.t = t0; N.target = tg; N.manualK = mk; N.update(0, 0, 0);
   };
   // theme code reports the daytime background / fog (these are what t=0 shows)
-  N.setDay = function (bg, fog, isVoid) { if (!N.ready) return; dayBg.set(bg); dayFog.set(fog); voidTheme = !!isVoid; };
+  N.setDay = function (bg, fog, isVoid) { if (!N.ready) return; N.rearm(24); dayBg.set(bg); dayFog.set(fog); voidTheme = !!isVoid; };
   N.go = function (target, seconds) { N.target = target; N.rate = seconds > 0 ? 1 / seconds : 1e9; if (!(seconds > 0)) N.t = target; };
   N.setAnchor = function (o) { N.anchor = o || null; };
   N.setTorchK = function (k) { N.manualK = k !== null && k !== undefined; if (N.manualK) N.torchK = k; };
@@ -86,7 +92,7 @@ var __NIGHT = (function () {
   }
   N.update = function (dt, heroX, heroZ, torso) {
     if (!N.ready) return;
-    if (armed) { const a = armed; armed = null; N.warm(a[0], a[1]); }
+    if (armed && --armDelay < 0) { const a = armed; armed = null; N.warm(a[0], a[1]); }
     clock += dt;
     if (N.t !== N.target) { const d = N.rate * dt; N.t = N.target > N.t ? Math.min(N.target, N.t + d) : Math.max(N.target, N.t - d); }
     const t = N.t;

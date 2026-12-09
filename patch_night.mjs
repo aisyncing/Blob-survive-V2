@@ -29,6 +29,6 @@ rep('Nn.decay(e);let A=Math.max(n,1e-4);', 'Nn.decay(e);__NIGHT.update(e,ot.x,ot
 rep('i.night&&(zA.wave.pattern="cluster")', 'i.night&&(zA.wave.pattern="cluster"),__nightEvt(i)', 'wave evt');
 rep('else if(i.type==="clear"){let t=jA.waveBonus*i.n;', 'else if(i.type==="clear"){__nightEvt(i);let t=jA.waveBonus*i.n;', 'clear evt');
 rep('function Nw(){ce.state="over",', 'function Nw(){__NIGHT.reset(),ce.state="over",', 'reset over');
-rep('function _l(){Jl="",', 'function _l(){__NIGHT.reset(),Jl="",', 'reset run');
+rep('function _l(){Jl="",', 'function _l(){__NIGHT.reset(),__NIGHT.rearm(24),Jl="",', 'reset run');
 rep('function _A(i){Vn.reset(),', 'function _A(i){__NIGHT.reset(),Vn.reset(),', 'reset menu');
 fs.writeFileSync(outp, s); console.log('ok', s.length);
