@@ -4,16 +4,19 @@ var __WD = (() => {
   const WEIGHT = { small: 5, mid: 4, big: 2 };
 
   const isNight = (w) => w % 5 === 0;
+  // Settling-in waves: only medium furries (3.5 speed, not the fast 4.7 minis), at a steady pace with a few alive at once.
+  const EARLY = 3;
+  const early = (w) => w <= EARLY;
 
   function params(w) {
     const night = isNight(w);
     const day = 12 + 6 * (w - 1);
     return {
       budget: night ? Math.round(day * 1.4) : day,
-      cap: 5 + 2 * (w - 1) + (night ? 4 : 0),
-      gap: Math.max(0.6, 2.6 * Math.pow(0.9, w - 1)) * (night ? 0.8 : 1),
+      cap: early(w) ? 6 + 3 * (w - 1) : 5 + 2 * (w - 1) + (night ? 4 : 0),
+      gap: early(w) ? 3.2 - 0.2 * (w - 1) : Math.max(0.6, 2.6 * Math.pow(0.9, w - 1)) * (night ? 0.8 : 1),
       night,
-      pool: w >= 5 ? ["small", "mid", "big"] : ["small", "mid"],
+      pool: early(w) ? ["mid"] : w >= 5 ? ["small", "mid", "big"] : ["small", "mid"],
       maxBig: w < 5 ? 0 : w === 5 ? 2 : Infinity,
     };
   }
@@ -100,7 +103,7 @@ var __WD = (() => {
         if (s.surge && s.wave > 0) {
           s.surgeT -= dt;
           while (s.surgeT <= 0 && liveCount + spawned < maxLive) {
-            emit({ type: "spawn", tier: rand() < 0.6 ? "small" : "mid", surge: true });
+            emit({ type: "spawn", tier: !early(s.wave) && rand() < 0.6 ? "small" : "mid", surge: true });
             s.surgeT += surgeEvery;
           }
           if (s.surgeT < 0) s.surgeT = 0;
@@ -142,5 +145,5 @@ var __WD = (() => {
     };
   }
 
-  return { COST, isNight, params, rampN, make };
+  return { COST, isNight, params, rampN, make, EARLY };
 })();

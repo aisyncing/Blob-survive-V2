@@ -48,6 +48,7 @@
       const WL = window.__waveLog, WD = window.__WD;
       // bigs
       for (const r of own) if (r.n < 5 && r.tiers.big) fail("big spawned in wave " + r.n + " x" + r.tiers.big);
+      for (const r of own) if (r.n <= 3 && r.tiers.small) fail("mini furry spawned in settling-in wave " + r.n + " x" + r.tiers.small);
       // night / budget / peak need the patch
       if (!WL) fail("window.__waveLog missing");
       if (!WD) fail("window.__WD missing");

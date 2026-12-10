@@ -52,8 +52,8 @@ const cost = (tiers) => tiers.reduce((s, x) => s + WD.COST[x], 0);
 test("params matches the table", () => {
   const p1 = WD.params(1);
   assert.equal(p1.budget, 12);
-  assert.equal(p1.cap, 5);
-  assert.ok(Math.abs(p1.gap - 2.6) < 1e-9);
+  assert.equal(p1.cap, 6);
+  assert.ok(Math.abs(p1.gap - 3.2) < 1e-9);
   assert.equal(p1.night, false);
   assert.equal(WD.params(4).cap, 11);
   const p5 = WD.params(5);
@@ -67,6 +67,20 @@ test("params matches the table", () => {
   assert.ok(WD.params(30).gap >= 0.6 * 0.8);
   assert.equal(WD.params(4).maxBig, 0);
   assert.equal(WD.params(6).maxBig, Infinity);
+});
+
+test("settling-in waves 1-3 send only medium furries, never the fast minis", () => {
+  for (let w = 1; w <= WD.EARLY; w++) {
+    assert.deepEqual([...WD.params(w).pool], ["mid"]);
+    for (let seed = 1; seed <= 20; seed++) {
+      const d = WD.make({ rand: mulberry32(seed) });
+      const tiers = [];
+      for (let t = 0; t < 4000 && !(tiers.length && d.state.wave > w); t++) for (const e of d.step(0.05, 0, 0)) if (e.type === "spawn" && d.state.wave === w) tiers.push(e.tier);
+      assert.ok(tiers.length >= 4, `wave ${w} spawned ${tiers.length}`);
+      assert.ok(tiers.every((x) => x === "mid"), `wave ${w} seed ${seed}: ${tiers.join()}`);
+    }
+  }
+  assert.ok(WD.params(4).pool.includes("small"));
 });
 
 test("COST values", () => {
