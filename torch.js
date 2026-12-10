@@ -138,7 +138,7 @@ var __TORCH = (function () {
   };
   T.gunD = () => v1.set(0, 0, 0); // the gun hand no longer moves for this (no lighter); kept so old call sites are harmless
   const wp = () => T._wp || (T._wp = new O.V3()), E = () => T._E || (T._E = new O.V3());
-  const FS = 0.62; // overall flame size
+  const FS = 0.74; // overall flame size
   function simulateFire(dt, k, cam) {
     const e = E(), w = wp(); anchor.getWorldPosition(e);
     if (!prevE) prevE = e.clone();
@@ -154,7 +154,7 @@ var __TORCH = (function () {
       const bA = Math.max(0, Math.sin(u * 2.3)), bB = Math.max(0, -Math.sin(u * 2.3)), bC = 0.8 * Math.max(0, Math.sin(u * 1.7 + 1.3)), bD = 0.8 * Math.max(0, -Math.sin(u * 1.7 + 1.3));
       const hs = (1 + 0.14 * Math.sin(u * 5.1) + 0.08 * Math.sin(u * 8.3 + 1) + 0.22 * Math.min(1, sp * 0.25)) * (t.type === "big" ? 1 : 0.9 + 0.1 * Math.sin(u * 3));
       for (const m of t.layers) { const mi = m.morphTargetInfluences; mi[0] = bA; mi[1] = bB; mi[2] = bC; mi[3] = bD; }
-      g.position.set(t.x * k * FS, -0.04, t.z * k * FS);
+      g.position.set(t.x * k * FS, 0.015 * k, t.z * k * FS);
       g.rotation.set(leanZ * 0.9 + gust * 0.04, 0, -leanX * 0.9 + gust * 0.05);
       const f = Math.max(k * FS, EPS); g.scale.set(f, f * hs, f);
     }
@@ -162,7 +162,7 @@ var __TORCH = (function () {
     emitAcc += dt * 5 * k;
     while (emitAcc >= 1) {
       emitAcc -= 1; let t = null; for (const q of licks) if (q.age >= q.life) { t = q; break; } if (!t) break;
-      t.p.set(e.x + (Math.random() - 0.5) * 0.1, e.y + 0.18 + Math.random() * 0.16, e.z + (Math.random() - 0.5) * 0.1);
+      t.p.set(e.x + (Math.random() - 0.5) * 0.1, e.y + 0.24 + Math.random() * 0.18, e.z + (Math.random() - 0.5) * 0.1);
       t.v.set((Math.random() - 0.5) * 0.3, 0.6 + Math.random() * 0.5, (Math.random() - 0.5) * 0.3); t.age = 0; t.life = 0.5 + Math.random() * 0.35;
     }
     for (const q of licks) {
