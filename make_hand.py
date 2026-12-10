@@ -55,22 +55,25 @@ def ring_tube(b, pts, r, col, seg=8):
             a0, a1, b0, b1 = rings[i][k], rings[i][(k + 1) % seg], rings[(i + 1) % n][k], rings[(i + 1) % n][(k + 1) % seg]
             b.f.append((a0, a1, b1)); b.f.append((a0, b1, b0))
 
-FING = [  # name, knuckle x, phalanx lengths, radius
-    ("index", -0.05, (0.046, 0.031, 0.026), 0.0185), ("middle", -0.0165, (0.051, 0.034, 0.027), 0.019),
-    ("ring", 0.0165, (0.048, 0.032, 0.026), 0.0185), ("pinky", 0.049, (0.037, 0.025, 0.021), 0.016)]
-THUMB_BASE = Vector((-0.064, 0.045, -0.018)); THUMB_L = (0.042, 0.034)
+# shorter, thicker fingers -- a stubby cartoon hand, not a skinny realistic one
+FING = [  # name, knuckle x, phalanx lengths, radius -- spaced further apart so each finger reads as its own digit
+    ("index", -0.062, (0.030, 0.020, 0.016), 0.026), ("middle", -0.021, (0.033, 0.022, 0.017), 0.027),
+    ("ring", 0.021, (0.031, 0.021, 0.016), 0.026), ("pinky", 0.061, (0.024, 0.016, 0.013), 0.022)]
+THUMB_BASE = Vector((-0.062, 0.05, -0.016)); THUMB_L = (0.03, 0.022)
 
 def wrap_points(p0, lens, sign):
-    """joints on a circle round the handle axis (parallel to x), starting at p0, rotating by sign (-1 = curl toward palm)"""
-    c = Vector((p0.x, HANDLE_C.y, HANDLE_C.z)); R = (p0 - c).length; pts = [p0]; p = p0
+    """joints on a circle round the handle axis (parallel to x), starting at p0, rotating by sign (-1 = curl toward palm).
+    Capped so the fingertip stays on the near/front side of the handle -- visible, curled over it, not hidden underneath."""
+    c = Vector((p0.x, HANDLE_C.y, HANDLE_C.z)); R = (p0 - c).length; pts = [p0]; p = p0; total = 0.0
+    MAXA = math.radians(150)
     for L in lens:
-        a = 2 * math.asin(min(0.99, L / (2 * R)))
-        p = c + Quaternion((1, 0, 0), sign * a) @ (p - c); pts.append(p)
+        a = min(2 * math.asin(min(0.99, L / (2 * R))), MAXA - total); a = max(a, 0.0)
+        p = c + Quaternion((1, 0, 0), sign * a) @ (p - c); pts.append(p); total += a
     return pts
 
 def hand(P):
     b = B()
-    ellipsoid(b, Vector((0, 0.075, -0.006)), 0.077, 0.072, 0.046, CREAM)                         # palm and back
+    ellipsoid(b, Vector((0, 0.07, -0.006)), 0.082, 0.078, 0.052, CREAM)                           # palm and back (bigger, to suit stubbier fingers)
     ring_tube(b, [Vector((math.sin(TAU * i / 18) * 0.072, 0.0, math.cos(TAU * i / 18) * 0.052)) for i in range(18)], 0.024, LEATHER, 8)  # cuff
     for x in (-0.035, 0.0, 0.035):                                                                # seams on the back
         capsule(b, Vector((x, 0.04, 0.041)), Vector((x, 0.115, 0.036)), 0.0045, 0.0045, Vector((1, 0, 0)), CREAM_D, 5, 1)
@@ -84,7 +87,16 @@ def hand(P):
             for j, L in enumerate(lens):
                 ang += curl[j]; p = p + Quaternion(side, -ang) @ (q @ Vector((0, 1, 0))) * L; pts.append(p)
         for j in range(3):
-            capsule(b, pts[j], pts[j + 1], r * (1 - 0.06 * j), r * (1 - 0.06 * (j + 1)), Vector((1, 0, 0)), CREAM, 10, 3)
+            capsule(b, pts[j], pts[j + 1], r * (1 - 0.1 * j), r * (1 - 0.1 * (j + 1)), Vector((1, 0, 0)), CREAM, 10, 3)
+        for j in (1, 2):  # a thin darker ring at each knuckle -- visible joints, so the fingers read as articulated, not a single moulded mitten
+            c0 = pts[j]; axis = (pts[j + 1] - pts[j - 1]).normalized()
+            u0 = axis.orthogonal().normalized(); w0 = axis.cross(u0)
+            rr = r * (1 - 0.1 * j) * 1.02
+            ring = [b.add(c0 + (u0 * math.cos(TAU * k / 10) + w0 * math.sin(TAU * k / 10)) * rr, CREAM_D) for k in range(10)]
+            ring2 = [b.add(c0 + axis * 0.0025 + (u0 * math.cos(TAU * k / 10) + w0 * math.sin(TAU * k / 10)) * rr, CREAM_D) for k in range(10)]
+            for k in range(10):
+                k2 = (k + 1) % 10
+                b.f.append((ring[k], ring[k2], ring2[k2])); b.f.append((ring[k], ring2[k2], ring2[k]))
     if P == "grip":   # thumb: reaches to the front of the handle, then closes over it the other way round
         c = Vector((-0.058, HANDLE_C.y, HANDLE_C.z)); R = HANDLE_R + 0.02
         t1 = c + Vector((0, -0.55, -0.83)).normalized() * R
@@ -96,7 +108,7 @@ def hand(P):
         for j, L in enumerate(THUMB_L):
             ang += cc[j]; p = p + (Quaternion(ax, ang) @ d0) * L; tp.append(p)
     for j in range(2):
-        capsule(b, tp[j], tp[j + 1], 0.021 - 0.002 * j, 0.019 - 0.002 * j, Vector((1, 0, 0)), CREAM, 10, 3)
+        capsule(b, tp[j], tp[j + 1], 0.028 - 0.003 * j, 0.025 - 0.003 * j, Vector((1, 0, 0)), CREAM, 10, 3)
     return b
 
 POSES = {
