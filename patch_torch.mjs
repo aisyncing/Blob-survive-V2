@@ -15,11 +15,11 @@ const tdata = fs.readFileSync(path.join(dir, 'torch_blender.json'), 'utf8'); // 
 rep('var BP=new Se(.22,12,8)', 'var __TORCH_DATA=' + tdata + ';window.__TORCH_DATA=__TORCH_DATA;\n' + torch + '\nvar BP=new Se(.22,12,8)', 'insert torch');
 // build the prop at load, next to the night init (all meshes/materials exist before the first render and the warm-up)
 rep('__NIGHT.init(e,__hemi,A,__NLOOK,',
-    '__TORCH.init({Group:yt,Mesh:tt,Basic:Gt,toon:lt,Cone:xn,Sph:Se,Geo:Ge,F32:Ee,V3:I,Q:tn});__NIGHT.init(e,__hemi,A,__NLOOK,', 'init');
+    '__TORCH.init({Group:yt,Mesh:tt,Basic:Gt,toon:lt,Cone:xn,Sph:Se,Geo:Ge,F32:Ee,V3:I,Q:tn,Tex:In,SRGB:qe});__NIGHT.init(e,__hemi,A,__NLOOK,', 'init');
 // the free-hand pose: runs after each hero's own armFx (same as wrapping every hero's d.armFx)
 rep('d.armFx&&d.armFx(i,S,el,H,hq,hero);', 'd.armFx&&d.armFx(i,S,el,H,hq,hero);__TORCH.arm(i,S,el,H,hq,hero);', 'armFx');
 // per-frame update, before the night light reads the anchor
-rep('Nn.decay(e);__NIGHT.update(', 'Nn.decay(e);__TORCH.update(e,Ke[pn]);__NIGHT.update(', 'update');
+rep('Nn.decay(e);__NIGHT.update(', 'Nn.decay(e);__TORCH.update(e,Ke[pn],Mn.camera);__NIGHT.update(', 'update');
 // events: light 0.8 s into dusk, douse at dawn
 rep('__NIGHT.go(1,3)', '(__NIGHT.go(1,3),__TORCH.light(0,.8))', 'dusk');
 rep('__NIGHT.go(1,1)', '(__NIGHT.go(1,1),__TORCH.light(0,.3))', 'night wave');

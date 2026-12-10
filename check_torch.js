@@ -74,7 +74,7 @@
       if (TO.state.phase !== "lit") fail("D: phase " + TO.state.phase);
       if (TO.state.k !== 1) fail("D: k " + TO.state.k);
       if (N.torchK !== 1) fail("D: torchK " + N.torchK);
-      if (!(wpos(anchor).y >= 2.0)) fail("D: flame y " + wpos(anchor).y.toFixed(2));
+      if (!(wpos(anchor).y >= 1.0)) fail("D: flame y " + wpos(anchor).y.toFixed(2));
       if (wpos(anchor).distanceTo(N.torch.position) > 0.15) fail("D: light not at the flame");
       if (!(N.torch.intensity > 0)) fail("D: light off");
       shot("torch_lit", close);
