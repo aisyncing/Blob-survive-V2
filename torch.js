@@ -43,7 +43,7 @@ var __TORCH = (function () {
   function partsInto(group, parts) {
     for (const p of parts) {
       const g = new O.Geo(); g.setAttribute("position", new O.F32(p.pos, 3)); g.setAttribute("normal", new O.F32(p.nor, 3));
-      const isHead = /head|cap/.test(p.name), m = isHead ? O.toon(p.color, { emissive: "#000000" }) : toon(p.color);
+      const isHead = /head|cap|cloth/.test(p.name), m = isHead ? O.toon(p.color, { emissive: "#000000" }) : toon(p.color);
       if (isHead) headMats.push(m);
       const o = mesh(g, m); o.name = p.name; group.add(o);
     }
@@ -178,11 +178,12 @@ var __TORCH = (function () {
   // called from __arms for every arm of every hero, after the hero's own armFx
   T.arm = function (i, S, el, H, hq, h) {
     if (!T.ready || h !== hero || h.torso !== prop.parent) return;
-    if (i === 1) {
+    // his LEFT hand (arm 0, +x) draws and holds the torch; his RIGHT hand (arm 1) stays on the gun and brings the lighter
+    if (i === 0) {
       const a = PC.a; if (!(a > 0)) return;
       H.lerp(PC.hr, a); el.lerp(PC.er, a);
       if (T.state.phase === "lit") H.y += 0.015 * Math.sin(clock * 3.1);
-    } else if (i === 0) {
+    } else if (i === 1) {
       // gun hand: its rest pose is H minus the offset this module added last frame
       if (!rest0) rest0 = new O.V3(); rest0.copy(H).sub(Dg);
       const g = PC.g;

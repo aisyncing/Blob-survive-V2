@@ -25,7 +25,8 @@
       const step = sec => { for (let k = 0, n = Math.round(sec * 60); k < n; k++) frame(); };
       const hemi = () => N.lights[0], sunL = () => N.lights[1];
       const torso = () => H.heroes[0].torso;
-      const torchWorld = () => { const t = torso(); t.updateWorldMatrix(true, false); const e = t.matrixWorld.elements, l = [-0.75, 2.7, 0.25]; return [e[0] * l[0] + e[4] * l[1] + e[8] * l[2] + e[12], e[1] * l[0] + e[5] * l[1] + e[9] * l[2] + e[13], e[2] * l[0] + e[6] * l[1] + e[10] * l[2] + e[14]]; };
+      // the light follows the held torch (__NIGHT.anchor) when there is one, else the fallback point
+      const torchWorld = () => { if (N.anchor) { N.anchor.updateWorldMatrix(true, false); const e = N.anchor.matrixWorld.elements; return [e[12], e[13], e[14]]; } const t = torso(); t.updateWorldMatrix(true, false); const e = t.matrixWorld.elements, l = [-0.75, 2.7, 0.25]; return [e[0] * l[0] + e[4] * l[1] + e[8] * l[2] + e[12], e[1] * l[0] + e[5] * l[1] + e[9] * l[2] + e[13], e[2] * l[0] + e[6] * l[1] + e[10] * l[2] + e[14]]; };
       const dayAll = () => N.lights.every(l => near(l.intensity, l.userData.dayI, 1e-6));
       const snapDay = () => N.lights.map(l => l.userData.dayI);
 

@@ -23,12 +23,16 @@
       step(0.5);
       const hero = H.heroes[H.state().selected], torso = hero.torso, A = hero.__arms;
       if (!A) throw new Error("hero has no __arms");
-      const gl = () => A.sides[1].gl.position.clone();
+      const gl = () => A.sides[0].gl.position.clone(); // torch hand = his left (arm 0)
       const V = () => new torso.position.constructor();
       const wpos = o => { o.updateWorldMatrix(true, false); return o.getWorldPosition(V()); };
       const tl = o => torso.worldToLocal(wpos(o));
       const f3 = v => [v.x, v.y, v.z].map(x => x.toFixed(2)).join(",");
       const grip = gl(); L("grip=" + f3(grip));
+      // gun in the RIGHT hand (-x), free/torch hand on the LEFT (+x); body and face not mirrored
+      { const gun = tl(hero.set[0].mg.group.children[0]);
+        L("gun=" + f3(gun) + " torchHandGrip=" + f3(grip));
+        if (!(gun.x < 0)) fail("gun not on his right (-x): " + f3(gun)); }
       const prop = TO.group(), anchor = TO.anchor();
       const belt = TO.P.belt, onBelt = () => { const p = prop.position; return prop.parent === torso && Math.hypot(p.x - belt[0], p.y - belt[1], p.z - belt[2]) < 0.02; };
       // day: the unlit torch hangs on the belt, visible, flame out
