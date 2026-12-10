@@ -1,44 +1,58 @@
-// Hand-held fire torch. Defines global __TORCH. Library classes come in through init(opts) so this file has no imports:
-// opts = { Group, Mesh, Basic: MeshBasicMaterial, toon: (color, opts) => toon material, Cyl: CylinderGeometry, Cone: ConeGeometry,
-//          Sph: SphereGeometry, Torus: TorusGeometry, V3: Vector3, Q: Quaternion, Col: Color }
-// By day the unlit torch hangs on the hero's belt (free-hand side, arm index 1). light(): the hand reaches to the hip (0-0.35 s),
-// draws the torch and raises it (0.35-0.7 s), sparks fly (0.7-0.9 s), the flame grows (0.9-1.5 s). douse() reverses it.
-// PERFORMANCE: every mesh and material is created at load and stays visible (scale ~0 / opacity 0 when not shown), so its
-// shader program is built by day and by __NIGHT.warm; nothing at dusk or dawn changes a program, a light count or a shadow flag.
+// Hand-held fire torch, modeled and animated in Blender (torch_anim.blend, scene "TorchAnim"; exported by the Blender
+// session to torch_blender.json, inlined by patch_torch.mjs as __TORCH_DATA). Defines global __TORCH.
+// opts = { Group, Mesh, Basic: MeshBasicMaterial, toon: (color, opts) => toon material, Cone: ConeGeometry, Sph: SphereGeometry,
+//          Geo: BufferGeometry, F32: Float32BufferAttribute, V3: Vector3, Q: Quaternion }
+// Coordinates are the hero's torso space: +x his left, +y up, +z front. By day the torch hangs on his LEFT hip.
+// light(): clip "light" (2.1 s): the right hand reaches across and draws it, holds it at the chest, the gun hand brings a
+// lighter up (lid flips open, flick, sparks, small flame), the torch catches, the lighter goes away, the torch is raised.
+// douse(): clip "douse" (1.2 s): the flame goes out with smoke, the torch comes down and goes back on the hip.
+// PERFORMANCE: all meshes and materials are made at load and stay visible (scale ~0 / opacity 0 when not shown), so their
+// programs exist before dusk; nothing at dusk or dawn changes a program, a light count or a shadow flag.
 var __TORCH = (function () {
   const T = { state: { phase: "off", k: 0 }, ready: false, p: 0 };
-  let O, prop, flame, anchor, head, headMat, loop, layers = [], sparks = [], smoke = [], hero = null;
-  let tt = 0, dur = 1.5, ddur = 1, pend = -1, pendDur = 1.5, smokeT = -1, clock = 0, v1, v2, v3, q1, q2, qBelt, qUp, Y;
+  let O, D, prop, flame, anchor, headMats = [], holster, lighter, lid, lflame, layers = [], sparks = [], smoke = [], hero = null;
+  let tt = 0, dur = 2.1, ddur = 1.2, pend = -1, pendDur = 2.1, smokeT = -1, clock = 0, v1, v2, q1, q2, Dg, rest0, Y, snap = null;
   const EPS = 1e-4, ln = (x, a, b) => Math.max(a, Math.min(b, x));
   const sm = (a, b, x) => { const k = ln((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
-  // torso-local poses (+z = front, free hand on -x). The torch's local origin is where the fist holds it.
-  const P = {
-    belt: [-0.72, 0.42, 0.1], beltDir: [-0.3, 1, -0.22], beltEl: [-0.84, 0.64, 0.02],
-    up: [-0.66, 1.95, 0.27], upDir: [-0.2, 1, 0.02], upEl: [-0.95, 1.4, 0.15],
-  };
-  T.P = P;
+  // current pose (torso space): hr/er free hand + elbow, hl gun hand (lighter), tp/tq torch, plus weights
+  let P0, PC;
+  const newPose = () => ({ hr: new O.V3(), er: new O.V3(), hl: new O.V3(), tp: new O.V3(), tq: new O.Q(), a: 0, g: 0, lf: 0, sp: 0, k: 0, lid: 0 });
+  function samplePose(clip, f, out) {
+    const n = clip.length - 1, x = ln(f, 0, n), i = Math.min(n - 1, Math.floor(x)), u = x - i, A = clip[i], B = clip[i + 1];
+    const L = (k, o) => o.set(A[k][0] + (B[k][0] - A[k][0]) * u, A[k][1] + (B[k][1] - A[k][1]) * u, A[k][2] + (B[k][2] - A[k][2]) * u);
+    L("hr", out.hr); L("er", out.er); L("hl", out.hl); L("tp", out.tp);
+    out.tq.set(...A.tq); q2.set(...B.tq); out.tq.slerp(q2, u);
+    for (const k of ["g", "lf", "sp", "k", "lid"]) out[k] = A[k] + (B[k] - A[k]) * u;
+  }
+  function blendPose(a, b, w, out) { // out = lerp(a, b, w)
+    out.hr.copy(a.hr).lerp(b.hr, w); out.er.copy(a.er).lerp(b.er, w); out.hl.copy(a.hl).lerp(b.hl, w); out.tp.copy(a.tp).lerp(b.tp, w);
+    out.tq.copy(a.tq).slerp(b.tq, w); for (const k of ["a", "g", "lf", "sp", "k", "lid"]) out[k] = a[k] + (b[k] - a[k]) * w;
+  }
   T.init = function (opts) {
-    O = opts; v1 = new O.V3(); v2 = new O.V3(); v3 = new O.V3(); q1 = new O.Q(); q2 = new O.Q(); Y = new O.V3(0, 1, 0);
-    qBelt = new O.Q().setFromUnitVectors(Y, new O.V3(...P.beltDir).normalize());
-    qUp = new O.Q().setFromUnitVectors(Y, new O.V3(...P.upDir).normalize());
-    T.build(); T.ready = true;
+    O = opts; D = window.__TORCH_DATA;
+    v1 = new O.V3(); v2 = new O.V3(); q1 = new O.Q(); q2 = new O.Q(); Y = new O.V3(0, 1, 0); Dg = new O.V3(); rest0 = null;
+    P0 = newPose(); PC = newPose(); snap = newPose();
+    T.LEN = (D.light.length - 1) / D.fps; T.DLEN = (D.douse.length - 1) / D.fps;
+    dur = pendDur = T.LEN; ddur = T.DLEN;
+    T.P = { belt: D.holsterAt };
+    T.build(); restPose(PC); T.ready = true;
   };
+  const mats = {};
+  const toon = c => mats[c] || (mats[c] = O.toon(c));
   const mesh = (g, m) => { const o = new O.Mesh(g, m); o.castShadow = false; o.receiveShadow = false; return o; };
+  function partsInto(group, parts) {
+    for (const p of parts) {
+      const g = new O.Geo(); g.setAttribute("position", new O.F32(p.pos, 3)); g.setAttribute("normal", new O.F32(p.nor, 3));
+      const isHead = /head|cap/.test(p.name), m = isHead ? O.toon(p.color, { emissive: "#000000" }) : toon(p.color);
+      if (isHead) headMats.push(m);
+      const o = mesh(g, m); o.name = p.name; group.add(o);
+    }
+  }
   T.build = function () {
     if (prop) return { group: prop, flame, anchor };
-    prop = new O.Group(); prop.name = "torch";
-    const wood = O.toon("#5a3418"), dark = O.toon("#3b2210");
-    // handle: slightly tapered, with a darker pommel at the bottom
-    const h = mesh(new O.Cyl(0.05, 0.038, 0.78, 8), wood); h.position.y = 0.24; prop.add(h);
-    const pm = mesh(new O.Sph(0.05, 8, 6), dark); pm.position.y = -0.15; pm.scale.y = 0.7; prop.add(pm);
-    // wrapped head: a fat cloth bundle with two binding bands
-    headMat = O.toon("#3a2a1c", { emissive: "#000000" });
-    head = mesh(new O.Cyl(0.085, 0.065, 0.2, 9), headMat); head.position.y = 0.64; prop.add(head);
-    const cap = mesh(new O.Sph(0.085, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2), headMat); cap.position.y = 0.74; cap.scale.y = 0.45; prop.add(cap);
-    const band = O.toon("#22160c");
-    for (const y of [0.58, 0.69]) { const b = mesh(new O.Torus(0.083, 0.014, 5, 12), band); b.rotation.x = Math.PI / 2; b.position.y = y; prop.add(b); }
-    anchor = new O.Group(); anchor.name = "torchFlameAnchor"; anchor.position.y = 0.76; prop.add(anchor);
-    // flame: additive cone layers, kept upright in the world by update(); always visible, scaled to ~0 when out
+    prop = new O.Group(); prop.name = "torch"; partsInto(prop, D.torch);
+    anchor = new O.Group(); anchor.name = "torchFlameAnchor"; anchor.position.set(...D.flameAt); prop.add(anchor);
+    // flame: additive cone layers, kept upright in the world by update(); always drawn, scaled to ~0 when out
     flame = new O.Group(); anchor.add(flame);
     const add = (c, o) => new O.Basic({ color: c, transparent: true, opacity: o, blending: 2, depthWrite: false, fog: false });
     const spec = [["#ff5a12", 0.55, 0.15, 0.48], ["#ff8a1c", 0.8, 0.11, 0.38], ["#ffe08a", 0.95, 0.06, 0.24]];
@@ -48,80 +62,80 @@ var __TORCH = (function () {
       const b = mesh(new O.Sph(r * 0.95, 10, 6), m.material); b.scale.y = 0.6; b.renderOrder = 3; flame.add(b);
     }
     flame.scale.setScalar(EPS);
-    // sparks: tiny additive beads around the head
-    const sm8 = add("#ffd27a", 1), sg = new O.Sph(0.018, 5, 4);
-    for (let i = 0; i < 8; i++) { const s = mesh(sg, sm8); s.scale.setScalar(EPS); s.renderOrder = 4; anchor.add(s); sparks.push({ m: s, v: new O.V3() }); }
-    // smoke puff on douse: grey translucent balls, opacity 0 when idle (still drawn so the program exists)
+    // sparks from the flint wheel
+    const s8 = add("#ffd27a", 1), sg = new O.Sph(0.018, 5, 4);
+    for (let i = 0; i < 8; i++) { const s = mesh(sg, s8); s.scale.setScalar(EPS); s.renderOrder = 4; anchor.add(s); sparks.push({ m: s, v: new O.V3() }); }
+    // smoke puff on douse
     const smat = new O.Basic({ color: "#8a8580", transparent: true, opacity: 0, depthWrite: false });
     for (let i = 0; i < 5; i++) { const s = mesh(new O.Sph(0.07, 8, 6), smat); s.scale.setScalar(EPS); anchor.add(s); smoke.push(s); }
     T.smokeMat = smat;
-    // leather belt loop the torch hangs in (stays on the belt when the torch is drawn)
-    loop = mesh(new O.Torus(0.065, 0.02, 6, 12), O.toon("#4a2a14"));
-    loop.quaternion.setFromUnitVectors(new O.V3(0, 0, 1), new O.V3(...P.beltDir).normalize());
-    loop.position.set(...P.belt).addScaledVector(new O.V3(...P.beltDir).normalize(), 0.12);
-    T.loop = loop;
+    // holster on the left hip
+    holster = new O.Group(); holster.name = "torchHolster"; partsInto(holster, D.holster); holster.position.set(...D.holsterAt);
+    T.loop = holster;
+    // lighter (gun hand), with a hinged lid and a small flame that reuses the torch flame materials
+    lighter = new O.Group(); lighter.name = "lighter"; partsInto(lighter, D.lighter); lighter.quaternion.set(...D.lighterQ);
+    lid = new O.Group(); lid.position.set(...D.lidAt); partsInto(lid, D.lid); lighter.add(lid);
+    lflame = new O.Group(); lflame.position.set(...D.lflameAt); lighter.add(lflame);
+    for (const L of layers.slice(1)) { const m = mesh(L.m.geometry, L.m.material); m.renderOrder = 3; lflame.add(m); }
+    lflame.scale.setScalar(EPS); lighter.scale.setScalar(EPS);
+    T.lighter = lighter;
     return { group: prop, flame, anchor };
   };
   T.anchor = () => anchor;
   T.group = () => prop;
-  // light(seconds, delay): starts after delay seconds (dusk darkens first)
+  function restPose(o) { samplePose(D.douse, 1e9, o); o.a = 0; o.g = 0; o.lf = 0; o.sp = 0; o.k = 0; }
   T.light = function (seconds, delay) {
-    const s = seconds > 0 ? seconds : 1.5, st = T.state;
+    const s = seconds > 0 ? seconds : T.LEN, st = T.state;
     if (delay > 0) { pend = delay; pendDur = s; return; }
     pend = -1; dur = s;
     if (st.phase === "lit" || st.phase === "lighting") return;
-    if (st.phase === "dousing") { const p = T.p; tt = Math.min(p, 0.9) * dur / 1.5; st.phase = "lighting"; return; }
+    blendPose(PC, PC, 0, snap); snap.on = st.phase === "dousing"; // crossfade out of a half-done douse
     st.phase = "lighting"; tt = 0;
   };
   T.douse = function (seconds) {
-    const st = T.state; pend = -1; ddur = seconds > 0 ? seconds : 1;
+    const st = T.state; pend = -1; ddur = seconds > 0 ? seconds : T.DLEN;
     if (st.phase === "off" || st.phase === "dousing") return;
-    // start the reverse from the current pose
-    const p = T.p; let u;
-    if (p >= 0.7) u = (1 - st.k) * 0.25; else if (p >= 0.35) u = 0.25 + (0.7 - p); else u = 0.6 + (0.35 - p);
-    if (st.k > 0.05) smokeT = 0;
-    st.phase = "dousing"; tt = u * ddur;
+    blendPose(PC, PC, 0, snap); snap.on = st.phase === "lighting";
+    if (PC.k > 0.05) smokeT = 0;
+    st.phase = "dousing"; tt = 0;
   };
   T.reset = function () {
-    T.state.phase = "off"; T.state.k = 0; T.p = 0; tt = 0; pend = -1; smokeT = -1;
-    if (T.ready) apply(0, 0, 0);
+    T.state.phase = "off"; T.state.k = 0; tt = 0; pend = -1; smokeT = -1; if (snap) snap.on = false;
+    if (T.ready) { restPose(PC); Dg.set(0, 0, 0); prop.position.copy(PC.tp); prop.quaternion.copy(PC.tq); }
     const N = window.__NIGHT; if (N && N.ready) { N.setAnchor(null); N.setTorchK(null); }
   };
-  // pose time p (on the 1.5 s lighting timeline), flame k, spark time sp (-1 = none)
-  let sp = -1;
-  function apply(p, k, dt) {
-    T.p = p; T.state.k = k;
-    if (headMat) headMat.emissive.setRGB(0.9 * Math.max(k, sp >= 0 ? 0.4 : 0), 0.32 * Math.max(k, sp >= 0 ? 0.4 : 0), 0.05 * k);
-  }
+  T.W = { g: 0, lf: 0, k: 0 };
+  // the gun moves with the gun hand while it holds the lighter up (added to the hero's own gun offset)
+  T.gunD = () => Dg;
   T.update = function (dt, h) {
     if (!T.ready) return;
     clock += dt;
-    const st = T.state;
+    const st = T.state, F = D.fps;
     if (pend >= 0) { pend -= dt; if (pend < 0) { pend = -1; T.light(pendDur); } }
-    let p = 0, k = 0; sp = -1;
     if (st.phase === "lighting") {
-      tt += dt; const x = tt * 1.5 / dur;
-      p = Math.min(x, 1.5); k = sm(0.9, 1.5, x);
-      if (x >= 0.7 && x < 0.9) sp = (x - 0.7) / 0.2;
-      if (x >= 1.5) { st.phase = "lit"; p = 1.5; k = 1; }
-    } else if (st.phase === "lit") { p = 1.5; k = 1; }
+      tt += dt; const f = tt * F * T.LEN / dur; samplePose(D.light, f, P0); P0.a = sm(0, 6, f);
+      if (f >= D.light.length - 1) st.phase = "lit";
+    } else if (st.phase === "lit") { samplePose(D.light, 1e9, P0); P0.a = 1; }
     else if (st.phase === "dousing") {
-      tt += dt; const u = tt / ddur;
-      if (u < 0.25) { p = 0.9; k = 1 - u / 0.25; }
-      else if (u < 0.6) p = 0.7 - (u - 0.25);
-      else if (u < 0.95) p = Math.max(0, 0.35 - (u - 0.6));
-      if (u >= 1) { st.phase = "off"; p = 0; k = 0; }
-    }
-    apply(p, k, dt);
-    // attach to the current hero (no program change: reparenting only)
+      tt += dt; const f = tt * F * T.DLEN / ddur, n = D.douse.length - 1; samplePose(D.douse, f, P0); P0.a = 1 - sm(n - 6, n, f);
+      if (f >= n) st.phase = "off";
+    } else restPose(P0);
+    if (snap.on) { const w = sm(0, 0.3, tt); blendPose(snap, P0, w, PC); if (w >= 1) snap.on = false; } else blendPose(P0, P0, 0, PC);
+    if (st.phase === "off") PC.k = 0;
+    const k = PC.k; st.k = k; T.W.g = PC.g; T.W.lf = PC.lf; T.W.k = k;
+    const drawn = PC.tp.distanceTo(v1.set(...D.holsterAt)) > 0.03; T.p = drawn ? 1 : 0;
+    const glow = Math.max(k, PC.lf > 0.5 ? 0.25 : 0);
+    for (const m of headMats) m.emissive.setRGB(0.9 * glow, 0.32 * glow, 0.05 * glow);
+    // attach to the current hero (reparenting only, no program change)
     const torso = h && h.torso, armed = !!(h && h.__arms);
-    if (torso && prop.parent !== torso) { torso.add(prop); torso.add(loop); }
+    if (torso && prop.parent !== torso) { torso.add(prop); torso.add(holster); torso.add(lighter); rest0 = null; }
     hero = h;
-    prop.visible = loop.visible = armed; // heroes without arms (no hand to hold it) do not show the prop
-    if (!armed || p < 0.35) { prop.position.set(...P.belt); prop.quaternion.copy(qBelt); }
-    // the hand pose (and the in-hand transform) are written by arm() inside __arms
-    // flame: upright in the world, flickering
-    const f = k > 0 ? 1.4 * k : 0; // 1.4: reads at the game camera distance
+    prop.visible = holster.visible = lighter.visible = armed;
+    prop.position.copy(PC.tp); prop.quaternion.copy(PC.tq);
+    if (!armed || !(PC.g > 0.001)) { Dg.set(0, 0, 0); lighter.scale.setScalar(EPS); }
+    lid.rotation.z = PC.lid;
+    // torch flame: upright in the world, flickering
+    const f = k > 0 ? 1.4 * k : 0;
     if (f > 0) {
       const c = clock, fl = 1 + 0.12 * Math.sin(c * 17.3) + 0.08 * Math.sin(c * 31.7 + 1.1);
       flame.scale.set(f * (1 + 0.06 * Math.sin(c * 23.1)), f * fl, f * (1 + 0.06 * Math.sin(c * 19.7 + 2)));
@@ -129,13 +143,18 @@ var __TORCH = (function () {
     } else flame.scale.setScalar(EPS);
     prop.updateMatrixWorld(true);
     prop.getWorldQuaternion(q1).invert(); flame.quaternion.copy(q1);
-    // sparks
+    // lighter flame
+    const lf = PC.lf * 0.45;
+    if (lf > 0.01) { lflame.scale.set(lf, lf * (1 + 0.2 * Math.sin(clock * 41)), lf); lighter.updateMatrixWorld(true); lighter.getWorldQuaternion(q2).invert(); lflame.quaternion.copy(q2); }
+    else lflame.scale.setScalar(EPS);
+    // flint sparks
+    const sp = PC.sp;
     for (let i = 0; i < sparks.length; i++) {
       const s = sparks[i];
-      if (sp >= 0 && sp < 1) {
-        if (s.m.scale.x < 0.01) { s.m.position.set(0, 0, 0); s.v.set(Math.random() - 0.5, 0.6 + Math.random(), Math.random() - 0.5).multiplyScalar(1.4); }
+      if (sp > 0.05) {
+        if (s.m.scale.x < 0.01) { s.m.position.set(0.1, -0.18, 0.05); s.v.set(Math.random() - 0.5, 0.4 + Math.random(), Math.random() - 0.5).multiplyScalar(1.2); }
         s.m.position.addScaledVector(s.v, dt); s.v.y -= 3 * dt;
-        s.m.scale.setScalar(Math.max(EPS, 1.4 * (1 - sp) * (0.5 + 0.5 * Math.sin(clock * 60 + i))));
+        s.m.scale.setScalar(Math.max(EPS, 1.3 * sp * (0.5 + 0.5 * Math.sin(clock * 60 + i))));
       } else s.m.scale.setScalar(EPS);
     }
     // smoke
@@ -147,26 +166,31 @@ var __TORCH = (function () {
         smoke.forEach((s, i) => { const r = 0.6 + 1.6 * a; s.scale.setScalar(r * (0.8 + 0.1 * i)); s.position.set(0.05 * Math.sin(i * 2.1) * (1 + 3 * a), 0.05 + a * (0.35 + 0.06 * i), 0.05 * Math.cos(i * 2.1) * (1 + 3 * a)); });
       }
     }
-    // the night light follows the flame while the torch is in the hand; its intensity follows the flame curve
+    // the night light follows the torch head once it is drawn; the lighter gives a faint glow before the torch catches
     const N = window.__NIGHT;
     if (N && N.ready) {
-      N.setAnchor(armed && p >= 0.35 ? anchor : null);
-      if (st.phase !== "off" || pend >= 0 || N.target === 0) N.setTorchK(k);
+      N.setAnchor(armed && drawn ? anchor : null);
+      const kk = Math.max(k, 0.15 * PC.lf);
+      if (st.phase !== "off" || pend >= 0 || N.target === 0) N.setTorchK(kk);
       else N.setTorchK(null);
     }
   };
-  // called from __arms for every arm of every hero, after the hero's own armFx; only arm 1 of the hero holding the torch
+  // called from __arms for every arm of every hero, after the hero's own armFx
   T.arm = function (i, S, el, H, hq, h) {
-    if (!T.ready || i !== 1 || h !== hero || h.torso !== prop.parent) return;
-    const p = T.p; if (!(p > 0)) return;
-    const a = sm(0, 0.35, p), b = sm(0.35, 0.7, p);
-    // hand: grip -> belt (reach) -> raised; elbow follows
-    v1.set(...P.belt); H.lerp(v1, a); v2.set(...P.up); H.lerp(v2, b);
-    v1.set(...P.beltEl); el.lerp(v1, a * (1 - b)); v2.set(...P.upEl); el.lerp(v2, b);
-    if (b > 0) { const bob = 0.015 * Math.sin(clock * 3.1) * b; H.y += bob; }
-    // fist turns so the knuckles face out while holding the torch up
-    q2.setFromAxisAngle(Y, 0.6 * b); hq.multiply(q2);
-    if (p >= 0.35) { prop.position.copy(H); prop.quaternion.copy(qBelt).slerp(qUp, b); }
+    if (!T.ready || h !== hero || h.torso !== prop.parent) return;
+    if (i === 1) {
+      const a = PC.a; if (!(a > 0)) return;
+      H.lerp(PC.hr, a); el.lerp(PC.er, a);
+      if (T.state.phase === "lit") H.y += 0.015 * Math.sin(clock * 3.1);
+    } else if (i === 0) {
+      // gun hand: its rest pose is H minus the offset this module added last frame
+      if (!rest0) rest0 = new O.V3(); rest0.copy(H).sub(Dg);
+      const g = PC.g;
+      if (g > 0.001) {
+        Dg.copy(PC.hl).sub(rest0).multiplyScalar(g);
+        lighter.position.copy(rest0).add(Dg); lighter.position.y += 0.06; lighter.scale.setScalar(Math.max(EPS, sm(0, 0.3, g)));
+      }
+    }
   };
   return T;
 })();

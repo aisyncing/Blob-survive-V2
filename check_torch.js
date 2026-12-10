@@ -34,7 +34,7 @@
       // day: the unlit torch hangs on the belt, visible, flame out
       if (TO.state.phase !== "off") fail("day: phase " + TO.state.phase);
       if (!prop.visible || !onBelt()) fail("day: prop not on the belt (visible=" + prop.visible + " pos=" + f3(prop.position) + ")");
-      { const hip = tl(prop); L("day prop torso-local=" + f3(hip)); if (!(hip.x < -0.55 && hip.y > 0.25 && hip.y < 0.7)) fail("day: prop not at the hip " + f3(hip)); }
+      { const hip = tl(prop); L("day prop torso-local=" + f3(hip)); if (!(hip.x > 0.45 && hip.y > 0.25 && hip.y < 0.7)) fail("day: prop not at the LEFT hip " + f3(hip)); }
       if (N.torchK !== 0 || N.torch.intensity !== 0) fail("day: light on");
 
       N.go(1, 0);
@@ -48,16 +48,22 @@
       const close = { eye: [-0.6, 2.3, 4.6], at: [-0.5, 1.8, 0], fov: 45 };
 
       // A
-      TO.light(1.5); step(0.75);
+      TO.light(2.1); step(0.75);
       L("A phase=" + TO.state.phase + " k=" + TO.state.k.toFixed(3) + " glove=" + f3(gl()) + " moved=" + gl().distanceTo(grip).toFixed(3));
       if (TO.state.phase !== "lighting") fail("A: phase " + TO.state.phase);
       if (!(TO.state.k >= 0 && TO.state.k < 1)) fail("A: k " + TO.state.k);
       if (!(gl().distanceTo(grip) > 0.3)) fail("A: glove moved only " + gl().distanceTo(grip).toFixed(3));
       if (N.anchor !== anchor) fail("A: night anchor is not the flame anchor");
-      step(0.45); // ~1.2 s: k about 0.5
+      step(0.45); // ~1.2 s: the lighter is up at the torch head, flame on
+      L("lighter W=" + JSON.stringify(TO.W) + " lighterScale=" + TO.lighter.scale.x.toFixed(2));
+      if (!(TO.W.g > 0.9 && TO.W.lf > 0.9)) fail("lighter: not up and lit at 1.2 s");
+      { const lp = TO.lighter.position, hd = new torso.position.constructor(0, 0.64, 0).applyQuaternion(prop.quaternion).add(prop.position);
+        L("lighter-head=" + lp.distanceTo(hd).toFixed(2)); if (lp.distanceTo(hd) > 0.35) fail("lighter: not at the torch head (" + lp.distanceTo(hd).toFixed(2) + ")"); }
+      shot("torch_lighter", close);
+      step(0.4); // ~1.6 s: flame about half
       L("F k=" + TO.state.k.toFixed(2)); shot("torch_k05", close);
       // B
-      step(0.4);
+      step(0.6);
       const fy = wpos(anchor).y;
       L("B phase=" + TO.state.phase + " k=" + TO.state.k + " torchK=" + N.torchK + " flameY=" + fy.toFixed(2) + " light=" + f3(N.torch.position) + " I=" + N.torch.intensity.toFixed(1));
       if (TO.state.phase !== "lit") fail("B: phase " + TO.state.phase);
@@ -80,9 +86,9 @@
       if (TO.state.phase !== "lit") fail("C: torch not lit after fire/reload");
       shot("torch_night_game", null);
       // D: douse -> flame out, torch back on the belt, hand on the gun
-      N.go(0, 2); TO.douse(1); step(0.15); // dawn, as the game does it
+      N.go(0, 2); TO.douse(1.2); step(0.15); // dawn, as the game does it
       const smokeOp = TO.smokeMat.opacity;
-      step(0.95);
+      step(1.1);
       L("D phase=" + TO.state.phase + " k=" + TO.state.k + " smoke=" + smokeOp.toFixed(2) + " prop=" + f3(prop.position) + " glove=" + f3(gl()) + " d=" + gl().distanceTo(grip).toFixed(3));
       if (TO.state.phase !== "off") fail("D: phase " + TO.state.phase);
       if (!(smokeOp > 0.1)) fail("D: no smoke puff");
@@ -90,14 +96,14 @@
       if (gl().distanceTo(grip) > 0.05) fail("D: glove " + gl().distanceTo(grip).toFixed(3) + " from grip");
       if (N.torchK !== 0) fail("D: torchK " + N.torchK);
       // E: reset during lighting
-      N.go(1, 0); TO.light(1.5); step(0.6); TO.reset(); step(1 / 60);
+      N.go(1, 0); TO.light(2.1); step(0.6); TO.reset(); step(1 / 60);
       L("E phase=" + TO.state.phase + " k=" + TO.state.k + " d=" + gl().distanceTo(grip).toFixed(3));
       if (TO.state.phase !== "off" || TO.state.k !== 0) fail("E: not off");
       if (!prop.visible || !onBelt()) fail("E: prop not on the belt");
       if (gl().distanceTo(grip) > 0.05) fail("E: glove not back on the grip");
       // F: day close-up of the holstered torch
       N.go(0, 0); step(0.2);
-      shot("torch_day_belt", { eye: [-2.8, 1.1, 1.2], at: [-0.5, 0.75, 0], fov: 40 });
+      shot("torch_day_belt", { eye: [2.8, 1.1, 1.8], at: [0.5, 0.75, 0], fov: 40 });
       // game reset paths
       TO.light(1.5); step(1); H.startRun(); if (TO.state.phase !== "off") fail("restart: torch not reset");
       H.tutorial.skip(); TO.light(1.5); step(1); H.endRun(); if (TO.state.phase !== "off") fail("game over: torch not reset");
