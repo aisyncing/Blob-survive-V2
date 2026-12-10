@@ -11,8 +11,8 @@
 // are built before dusk; nothing at dusk or dawn changes a program, a light count or a shadow flag.
 var __TORCH = (function () {
   const T = { state: { phase: "off", k: 0 }, ready: false, p: 0 };
-  let glove = null, gR0, gSC, gq, gH, gloveHero = null, O, D, prop, flame, anchor, headMats = [], tongues = [], embers = [], core = null, emitAcc = 0, emberAcc = 0, camPos = null, sparks = [], smoke = [], hero = null;
-  let lastF = 0, tt = 0, dur, ddur, pend = -1, pendDur, smokeT = -1, clock = 0, v1, v2, q1, q2, Y, snap = null;
+  let glove = null, gR0, gSC, gq, gH, gloveHero = null, O, D, prop, flame, anchor, headMats = [], tongues = [], licks = [], embers = [], emitAcc = 0, emberAcc = 0, leanX = 0, leanZ = 0, leanVX = 0, leanVZ = 0, prevE = null, sparks = [], smoke = [], hero = null;
+  let bodyMats = [], lastF = 0, tt = 0, dur, ddur, pend = -1, pendDur, smokeT = -1, clock = 0, v1, v2, q1, q2, Y, snap = null;
   const EPS = 1e-4, ln = (x, a, b) => Math.max(a, Math.min(b, x));
   const sm = (a, b, x) => { const k = ln((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   let P0, PC;
@@ -50,7 +50,7 @@ var __TORCH = (function () {
   function makeTex() {
     if (tex || !D.torchTex) return tex;
     const c = document.createElement("canvas"); c.width = c.height = 2; c.getContext("2d").fillStyle = "#8a6a3a"; c.getContext("2d").fillRect(0, 0, 2, 2);
-    tex = new O.Tex(c); tex.colorSpace = O.SRGB; tex.flipY = false; tex.anisotropy = 4;
+    tex = new O.Tex(c); tex.colorSpace = O.SRGB; tex.flipY = false; tex.anisotropy = 4; tex.wrapS = O.Rep; // u wraps round the torch
     const im = new Image(); im.onload = () => { tex.image = im; tex.needsUpdate = true; }; im.src = D.torchTex;
     return tex;
   }
@@ -59,9 +59,9 @@ var __TORCH = (function () {
       const g = new O.Geo(); g.setAttribute("position", new O.F32(p.pos, 3)); g.setAttribute("normal", new O.F32(p.nor, 3));
       if (p.uv) g.setAttribute("uv", new O.F32(p.uv, 2));
       const isHead = /head|cap|cloth/.test(p.name), t = p.uv ? makeTex() : null;
-      const m = t ? O.toon(p.color, { map: t, ...(isHead ? { emissive: "#000000" } : {}) }) : (isHead ? O.toon(p.color, { emissive: "#000000" }) : toon(p.color));
-      if (isHead) headMats.push(m);
-      if (t) m.color.setScalar(isHead ? 0.5 : 0.8);
+      // painted body: unlit (it is the light source -- a lit toon material washes out under its own point light), true painted colours
+      const m = t ? new O.Basic({ map: t, color: "#ffffff", toneMapped: false }) : (isHead ? O.toon(p.color, { emissive: "#000000" }) : toon(p.color));
+      if (isHead && !t) headMats.push(m);
       const o = mesh(g, m); o.name = p.name; group.add(o);
     }
   }
@@ -71,25 +71,27 @@ var __TORCH = (function () {
     anchor = new O.Group(); anchor.name = "torchFlameAnchor"; anchor.position.set(...D.flameAt); prop.add(anchor);
     flame = new O.Group(); anchor.add(flame);
     const add = (c, o) => new O.Basic({ color: c, transparent: true, opacity: o, blending: 2, depthWrite: false, fog: false });
-    // Fire = a pool of flame-tongue billboards textured from the Blender-made flipbook (flame_atlas.png: 4x4 frames of procedural
-    // noise-driven fire, looping), emitted into WORLD space so the flames trail and lag when the torch moves, rise with buoyancy,
-    // sway on a slow wind and shrink / cool from white-yellow to red as they age; plus a hot core glow and drifting embers.
-    const ft = new O.Tex(document.createElement("canvas")); ft.colorSpace = O.SRGB; ft.flipY = false; ft.anisotropy = 2;
-    { const c = ft.image; c.width = c.height = 2; const im = new Image(); im.onload = () => { ft.image = im; ft.needsUpdate = true; }; im.src = D.flameTex; }
-    const quad = () => { const g = new O.Geo(); g.setAttribute("position", new O.F32([-0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0], 3));
-      g.setAttribute("uv", new O.F32([0, 1, 1, 1, 1, 0, 0, 0], 2)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
-    const fmat = () => new O.Basic({ map: ft, color: "#ffffff", transparent: true, blending: 2, depthWrite: false, fog: false, side: 2 });
-    for (let i = 0; i < 18; i++) {
-      const m = mesh(quad(), fmat()); m.renderOrder = 3; m.frustumCulled = false; m.scale.setScalar(EPS); flame.add(m);
-      tongues.push({ m, p: new O.V3(), v: new O.V3(), age: 9, life: 1, size: 0.2, seed: Math.random() * 100, fr: 0 });
+    // Fire = stylised low-poly flame tongues modelled in Blender (FlameLab scene, D.flame3d): faceted teardrops with four bend shape
+    // keys (morph targets). Each tongue is three nested layers (red-orange / orange / pale yellow) that share one geometry, and is
+    // animated by morph weights, height flicker and a velocity-driven lean spring, so the flame sways, licks and trails the motion.
+    // Separate little "licks" break off the top, rise with buoyancy in world space and shrink away.
+    const geos = {};
+    for (const key of ["big", "med", "small"]) {
+      const F = D.flame3d[key], g = new O.Geo(); g.setAttribute("position", new O.F32(F.pos, 3)); g.setIndex(F.idx);
+      g.morphAttributes.position = F.morph.map(m => new O.F32(m, 3)); geos[key] = g;
     }
-    // soft radial glow for the hot core (generated, tiny)
-    const gc = document.createElement("canvas"); gc.width = gc.height = 64; { const x = gc.getContext("2d"), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-      g.addColorStop(0, "rgba(255,244,214,1)"); g.addColorStop(0.35, "rgba(255,170,60,0.55)"); g.addColorStop(1, "rgba(255,90,10,0)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }
-    const gt = new O.Tex(gc); gt.colorSpace = O.SRGB;
-    const gq2 = new O.Geo(); gq2.setAttribute("position", new O.F32([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3));
-    gq2.setAttribute("uv", new O.F32([0, 0, 1, 0, 1, 1, 0, 1], 2)); gq2.setIndex([0, 1, 2, 0, 2, 3]);
-    core = mesh(gq2, new O.Basic({ map: gt, color: "#ffffff", transparent: true, blending: 2, depthWrite: false, fog: false, side: 2 })); core.renderOrder = 4; core.frustumCulled = false; core.scale.setScalar(EPS); flame.add(core);
+    const LAY = [["#ff4a14", 1, 1, true], ["#ff9a22", 0.64, 0.86, false], ["#ffe07a", 0.34, 0.69, false]];
+    const lmat = LAY.map(([c, , , tr]) => new O.Basic({ color: c, transparent: tr, opacity: tr ? 0.92 : 1, depthWrite: !tr, fog: false, toneMapped: false }));
+    const mkTongue = (type, mats) => {
+      const grp = new O.Group(), layers = [];
+      for (let i = 0; i < mats.length; i++) { const m = mesh(geos[type], mats[i]); m.frustumCulled = false; m.renderOrder = 3 + i; m.updateMorphTargets(); m.scale.set(LAY[i][1], LAY[i][2], LAY[i][1]); grp.add(m); layers.push(m); }
+      grp.scale.setScalar(EPS); flame.add(grp); return { grp, layers };
+    };
+    const ARR = [["big", 0, 0, 1.0, 0.0, 1.0], ["med", 0.07, 0.05, 1, 1.3, 1.15], ["med", -0.07, 0.04, 1, 2.6, 0.9], ["med", 0, -0.08, 1, 4.0, 1.05],
+                 ["small", 0.11, -0.04, 1, 0.6, 1.3], ["small", -0.11, -0.05, 1, 3.3, 1.1], ["small", 0.05, 0.1, 1, 5.1, 1.2], ["small", -0.06, 0.1, 1, 5.9, 0.95]];
+    for (const [type, x, z, sc, ph, sp] of ARR) { const t = mkTongue(type, lmat); t.type = type; t.x = x; t.z = z; t.ph = ph; t.sp = sp; t.H = D.flame3d[type].H; tongues.push(t); }
+    const licks0 = new O.Basic({ color: "#ffb030", fog: false, toneMapped: false });
+    for (let i = 0; i < 6; i++) { const m = mesh(geos.small, licks0); m.frustumCulled = false; m.renderOrder = 3; m.updateMorphTargets(); m.scale.setScalar(EPS); flame.add(m); licks.push({ m, p: new O.V3(), v: new O.V3(), age: 9, life: 1 }); }
     const eg = new O.Sph(0.012, 5, 4), em = add("#ffb050", 1);
     for (let i = 0; i < 8; i++) { const m = mesh(eg, em); m.scale.setScalar(EPS); m.renderOrder = 4; flame.add(m); embers.push({ m, p: new O.V3(), v: new O.V3(), age: 9, life: 1 }); }
     const s8 = add("#ffd27a", 1), sg = new O.Sph(0.018, 5, 4);
@@ -111,7 +113,7 @@ var __TORCH = (function () {
     return { group: prop, flame, anchor };
   };
   T.anchor = () => anchor;
-  T.dbg = () => ({ tongues, embers, core, flame });
+  T.dbg = () => ({ tongues, licks, embers, flame });
   T.group = () => prop;
   function restPose(o) { samplePose(D.douse, 1e9, o); o.a = 0; o.k = 0; o.mo = 0; o.mg = 0; o.ow = 0; o.ts = 0; }
   T.light = function (seconds, delay) {
@@ -136,41 +138,46 @@ var __TORCH = (function () {
   };
   T.gunD = () => v1.set(0, 0, 0); // the gun hand no longer moves for this (no lighter); kept so old call sites are harmless
   const wp = () => T._wp || (T._wp = new O.V3()), E = () => T._E || (T._E = new O.V3());
+  const FS = 0.62; // overall flame size
   function simulateFire(dt, k, cam) {
     const e = E(), w = wp(); anchor.getWorldPosition(e);
-    const c = clock, cx = cam ? cam.position.x : 0, cz = cam ? cam.position.z : 1;
-    // emit tongues in proportion to how well lit it is
-    emitAcc += dt * 34 * k;
+    if (!prevE) prevE = e.clone();
+    const c = clock, ivx = dt > 0 ? (e.x - prevE.x) / dt : 0, ivy = dt > 0 ? (e.y - prevE.y) / dt : 0, ivz = dt > 0 ? (e.z - prevE.z) / dt : 0; prevE.copy(e);
+    const sp = Math.min(Math.hypot(ivx, ivy, ivz), 8);
+    // lean spring: the flame streams back opposite to the torch's velocity and springs upright again, overshooting a little
+    const tx = Math.max(-0.5, Math.min(0.5, -ivx * 0.16)), tz = Math.max(-0.5, Math.min(0.5, -ivz * 0.16));
+    const dd = Math.min(dt, 0.033);
+    leanVX += (140 * (tx - leanX) - 11 * leanVX) * dd; leanVZ += (140 * (tz - leanZ) - 11 * leanVZ) * dd; leanX += leanVX * dd; leanZ += leanVZ * dd;
+    const gust = Math.sin(c * 1.3) * 0.5 + Math.sin(c * 2.9 + 1) * 0.3;
+    for (const t of tongues) {
+      const u = c * t.sp + t.ph, g = t.grp, wgt = t.layers[0].morphTargetInfluences;
+      const bA = Math.max(0, Math.sin(u * 2.3)), bB = Math.max(0, -Math.sin(u * 2.3)), bC = 0.8 * Math.max(0, Math.sin(u * 1.7 + 1.3)), bD = 0.8 * Math.max(0, -Math.sin(u * 1.7 + 1.3));
+      const hs = (1 + 0.14 * Math.sin(u * 5.1) + 0.08 * Math.sin(u * 8.3 + 1) + 0.22 * Math.min(1, sp * 0.25)) * (t.type === "big" ? 1 : 0.9 + 0.1 * Math.sin(u * 3));
+      for (const m of t.layers) { const mi = m.morphTargetInfluences; mi[0] = bA; mi[1] = bB; mi[2] = bC; mi[3] = bD; }
+      g.position.set(t.x * k * FS, -0.04, t.z * k * FS);
+      g.rotation.set(leanZ * 0.9 + gust * 0.04, 0, -leanX * 0.9 + gust * 0.05);
+      const f = Math.max(k * FS, EPS); g.scale.set(f, f * hs, f);
+    }
+    // licks: little tongues that break off the top, rise on buoyancy, drift with the wind and shrink away
+    emitAcc += dt * 5 * k;
     while (emitAcc >= 1) {
-      emitAcc -= 1; let t = null; for (const q of tongues) if (q.age >= q.life) { t = q; break; } if (!t) break;
-      const a = Math.random() * 6.283, r = Math.random() * 0.04;
-      t.p.set(e.x + Math.cos(a) * r, e.y - 0.07, e.z + Math.sin(a) * r);
-      t.v.set((Math.random() - 0.5) * 0.18, 0.35 + Math.random() * 0.3, (Math.random() - 0.5) * 0.18);
-      t.age = 0; t.life = 0.4 + Math.random() * 0.3; t.size = 0.13 + Math.random() * 0.07; t.seed = Math.random() * 16;
+      emitAcc -= 1; let t = null; for (const q of licks) if (q.age >= q.life) { t = q; break; } if (!t) break;
+      t.p.set(e.x + (Math.random() - 0.5) * 0.1, e.y + 0.18 + Math.random() * 0.16, e.z + (Math.random() - 0.5) * 0.1);
+      t.v.set((Math.random() - 0.5) * 0.3, 0.6 + Math.random() * 0.5, (Math.random() - 0.5) * 0.3); t.age = 0; t.life = 0.5 + Math.random() * 0.35;
+    }
+    for (const q of licks) {
+      const m = q.m; if (q.age >= q.life) { m.scale.setScalar(EPS); continue; }
+      q.age += dt; const a = q.age / q.life;
+      q.v.y += (1.2 - q.v.y * 0.5) * dt; q.v.x += (gust * 0.3 + Math.sin(c * 6 + q.life * 9) * 0.3) * dt; q.v.z += Math.cos(c * 5 + q.life * 7) * 0.25 * dt;
+      q.p.addScaledVector(q.v, dt); w.copy(q.p); flame.worldToLocal(w); m.position.copy(w);
+      const s = Math.max(EPS, (a < 0.2 ? a / 0.2 : 1 - (a - 0.2) / 0.8) * 0.75 * k * FS); m.scale.set(s, s * 1.1, s);
+      const mi = m.morphTargetInfluences; mi[0] = Math.max(0, Math.sin(c * 9 + q.life * 5)); mi[1] = Math.max(0, -Math.sin(c * 9 + q.life * 5)); mi[2] = 0; mi[3] = 0;
     }
     emberAcc += dt * 3.2 * k;
     while (emberAcc >= 1) {
       emberAcc -= 1; let t = null; for (const q of embers) if (q.age >= q.life) { t = q; break; } if (!t) break;
       t.p.set(e.x + (Math.random() - 0.5) * 0.08, e.y + 0.05, e.z + (Math.random() - 0.5) * 0.08);
       t.v.set((Math.random() - 0.5) * 0.5, 0.5 + Math.random() * 0.7, (Math.random() - 0.5) * 0.5); t.age = 0; t.life = 0.9 + Math.random() * 0.9;
-    }
-    const drag = Math.exp(-1.6 * dt), gust = Math.sin(c * 1.3) * 0.5 + Math.sin(c * 2.9 + 1) * 0.3;
-    for (const q of tongues) {
-      const m = q.m;
-      if (q.age >= q.life) { m.scale.setScalar(EPS); continue; }
-      q.age += dt; const a = q.age / q.life;
-      q.v.y += (1.5 - q.v.y * 0.9) * dt;                      // buoyancy toward a terminal rise speed
-      q.v.x = q.v.x * drag + (gust * 0.25 + Math.sin(c * 6 + q.seed) * 0.35) * dt;
-      q.v.z = q.v.z * drag + (Math.cos(c * 5 + q.seed) * 0.3) * dt;
-      q.p.addScaledVector(q.v, dt);
-      w.copy(q.p); flame.worldToLocal(w); m.position.copy(w);
-      const wd = q.size * k * 3.2 * (1 - 0.45 * a), ht = q.size * k * 3.3 * (1 - 0.3 * a);
-      m.scale.set(Math.max(wd, EPS), Math.max(ht, EPS), 1);
-      m.rotation.y = Math.atan2(cx - q.p.x, cz - q.p.z);
-      const fade = a < 0.12 ? a / 0.12 : Math.pow(1 - (a - 0.12) / 0.88, 1.35), cool = 1 - 0.55 * a;
-      const g = 0.8 * fade * k; m.material.color.setRGB(g, g * cool * cool, g * Math.pow(cool, 3.2));
-      const fi = Math.floor(q.seed + a * 14) & 15, col = fi & 3, row = fi >> 2, uv = m.geometry.attributes.uv;
-      uv.setXY(0, col / 4, (row + 1) / 4); uv.setXY(1, (col + 1) / 4, (row + 1) / 4); uv.setXY(2, (col + 1) / 4, row / 4); uv.setXY(3, col / 4, row / 4); uv.needsUpdate = true;
     }
     for (const q of embers) {
       const m = q.m; if (q.age >= q.life) { m.scale.setScalar(EPS); continue; }
@@ -179,9 +186,6 @@ var __TORCH = (function () {
       q.p.addScaledVector(q.v, dt); w.copy(q.p); flame.worldToLocal(w); m.position.copy(w);
       m.scale.setScalar(Math.max(EPS, (1 - a) * (0.6 + 0.4 * Math.sin(c * 40 + q.life * 30)) * 1.2));
     }
-    // hot core: a camera-facing glow at the base of the flame, breathing with the flicker
-    if (k > 0.01) { core.position.set(0, 0.12 * k, 0); const s = (0.2 + 0.03 * Math.sin(c * 17) + 0.02 * Math.sin(c * 29.7)) * k; core.material.color.setScalar(0.5 * k); core.scale.set(s, s * 1.15, 1); if (cam) core.quaternion.copy(cam.quaternion); }
-    else core.scale.setScalar(EPS);
   }
   T.update = function (dt, h, cam) {
     if (!T.ready) return;
@@ -200,7 +204,7 @@ var __TORCH = (function () {
     if (st.phase === "off") PC.k = 0;
     const k = PC.k; st.k = k;
     const drawn = PC.ts > 0.02; T.p = drawn ? 1 : 0;
-    for (const m of headMats) m.emissive.setRGB(0.12 * k, 0.04 * k, 0.006 * k);
+    for (const m of headMats) m.emissive.setRGB(0.03 * k, 0.01 * k, 0.002 * k);
     const torso = h && h.torso, armed = !!(h && h.__arms);
     if (torso && prop.parent !== torso) { torso.add(prop); }
     if (glove && armed && gloveHero !== h) {
