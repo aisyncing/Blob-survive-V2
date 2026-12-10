@@ -13,7 +13,9 @@ rep('let e=Math.min(.1,t/1e3);', 'let e=Math.min(.1,t/1e3)*(window.__LAB?__LAB.t
 // no enemies: the wave director does not run
 rep('if(ce.state==="playing"&&!Ci.active){', 'if(ce.state==="playing"&&!Ci.active&&!(window.__LAB&&__LAB.peace)){', 'peace');
 // close-up camera, applied after the game camera update and before the render
-rep('Mn.render(),(i/100|0)', '(window.__LAB&&__LAB.cam(),Mn.render()),(i/100|0)', 'camera');
+if (s.includes('__HIT.camOn(Mn.camera),Mn.render(),__HIT.camOff(Mn.camera),(i/100|0)')) // build with the hit camera punch (patch_hit)
+  rep('__HIT.camOn(Mn.camera),Mn.render(),', '(window.__LAB&&__LAB.cam(),__HIT.camOn(Mn.camera),Mn.render()),', 'camera');
+else rep('Mn.render(),(i/100|0)', '(window.__LAB&&__LAB.cam(),Mn.render()),(i/100|0)', 'camera');
 rep('<title>', '<title>LAB · ', 'title');
 const k = s.lastIndexOf('</body>'); if (k < 0) throw new Error('no </body>');
 s = s.slice(0, k) + '<script>\n' + lab + '\n</script>\n' + s.slice(k);
