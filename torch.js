@@ -10,23 +10,23 @@
 // programs exist before dusk; nothing at dusk or dawn changes a program, a light count or a shadow flag.
 var __TORCH = (function () {
   const T = { state: { phase: "off", k: 0 }, ready: false, p: 0 };
-  let O, D, prop, flame, anchor, headMats = [], holster, lighter, lid, lflame, layers = [], sparks = [], smoke = [], hero = null;
+  let glove = null, gR0, gSC, gq, gH, gloveHero = null, O, D, prop, flame, anchor, headMats = [], holster, lighter, lid, lflame, layers = [], sparks = [], smoke = [], hero = null;
   let tt = 0, dur = 2.1, ddur = 1.2, pend = -1, pendDur = 2.1, smokeT = -1, clock = 0, v1, v2, q1, q2, Dg, rest0, Y, snap = null;
   const EPS = 1e-4, ln = (x, a, b) => Math.max(a, Math.min(b, x));
   const sm = (a, b, x) => { const k = ln((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
   // current pose (torso space): hr/er free hand + elbow, hl gun hand (lighter), tp/tq torch, plus weights
   let P0, PC;
-  const newPose = () => ({ hr: new O.V3(), er: new O.V3(), hl: new O.V3(), tp: new O.V3(), tq: new O.Q(), a: 0, g: 0, lf: 0, sp: 0, k: 0, lid: 0 });
+  const newPose = () => ({ hr: new O.V3(), er: new O.V3(), hl: new O.V3(), tp: new O.V3(), tq: new O.Q(), a: 0, g: 0, lf: 0, sp: 0, k: 0, lid: 0, mo: 0, mg: 0, ow: 0 });
   function samplePose(clip, f, out) {
     const n = clip.length - 1, x = ln(f, 0, n), i = Math.min(n - 1, Math.floor(x)), u = x - i, A = clip[i], B = clip[i + 1];
     const L = (k, o) => o.set(A[k][0] + (B[k][0] - A[k][0]) * u, A[k][1] + (B[k][1] - A[k][1]) * u, A[k][2] + (B[k][2] - A[k][2]) * u);
     L("hr", out.hr); L("er", out.er); L("hl", out.hl); L("tp", out.tp);
     out.tq.set(...A.tq); q2.set(...B.tq); out.tq.slerp(q2, u);
-    for (const k of ["g", "lf", "sp", "k", "lid"]) out[k] = A[k] + (B[k] - A[k]) * u;
+    for (const k of ["g", "lf", "sp", "k", "lid", "mo", "mg", "ow"]) out[k] = (A[k] || 0) + ((B[k] || 0) - (A[k] || 0)) * u;
   }
   function blendPose(a, b, w, out) { // out = lerp(a, b, w)
     out.hr.copy(a.hr).lerp(b.hr, w); out.er.copy(a.er).lerp(b.er, w); out.hl.copy(a.hl).lerp(b.hl, w); out.tp.copy(a.tp).lerp(b.tp, w);
-    out.tq.copy(a.tq).slerp(b.tq, w); for (const k of ["a", "g", "lf", "sp", "k", "lid"]) out[k] = a[k] + (b[k] - a[k]) * w;
+    out.tq.copy(a.tq).slerp(b.tq, w); for (const k of ["a", "g", "lf", "sp", "k", "lid", "mo", "mg", "ow"]) out[k] = a[k] + (b[k] - a[k]) * w;
   }
   T.init = function (opts) {
     O = opts; D = window.__TORCH_DATA;
@@ -79,11 +79,23 @@ var __TORCH = (function () {
     for (const L of layers.slice(1)) { const m = mesh(L.m.geometry, L.m.material); m.renderOrder = 3; lflame.add(m); }
     lflame.scale.setScalar(EPS); lighter.scale.setScalar(EPS);
     T.lighter = lighter;
+    // fingered glove for his LEFT hand (Blender: make_hand.py, shape keys open / grip -> morph targets)
+    const G = D.glove;
+    if (G) {
+      const gg = new O.Geo(); gg.setIndex(G.idx);
+      gg.setAttribute("position", new O.F32(G.pos, 3)); gg.setAttribute("normal", new O.F32(G.nor, 3)); gg.setAttribute("color", new O.F32(G.col, 3));
+      gg.morphAttributes.position = [new O.F32(G.open.pos, 3), new O.F32(G.grip.pos, 3)];
+      gg.morphAttributes.normal = [new O.F32(G.open.nor, 3), new O.F32(G.grip.nor, 3)];
+      const gm = O.toon("#ffffff"); gm.vertexColors = true;
+      glove = new O.Mesh(gg, gm); glove.name = "torchGlove"; glove.castShadow = true; glove.updateMorphTargets(); glove.morphTargetInfluences[0] = 0; glove.morphTargetInfluences[1] = 0;
+      gR0 = new O.Q(...G.R0); gSC = new O.V3(G.C[0] * G.S[0], G.C[1] * G.S[1], G.C[2] * G.S[2]); gq = new O.Q(); gH = new O.V3();
+      T.glove = glove;
+    }
     return { group: prop, flame, anchor };
   };
   T.anchor = () => anchor;
   T.group = () => prop;
-  function restPose(o) { samplePose(D.douse, 1e9, o); o.a = 0; o.g = 0; o.lf = 0; o.sp = 0; o.k = 0; }
+  function restPose(o) { samplePose(D.douse, 1e9, o); o.a = 0; o.g = 0; o.lf = 0; o.sp = 0; o.k = 0; o.mo = 0; o.mg = 0; o.ow = 0; }
   T.light = function (seconds, delay) {
     const s = seconds > 0 ? seconds : T.LEN, st = T.state;
     if (delay > 0) { pend = delay; pendDur = s; return; }
@@ -129,6 +141,10 @@ var __TORCH = (function () {
     // attach to the current hero (reparenting only, no program change)
     const torso = h && h.torso, armed = !!(h && h.__arms);
     if (torso && prop.parent !== torso) { torso.add(prop); torso.add(holster); torso.add(lighter); rest0 = null; }
+    if (glove && armed && gloveHero !== h) { // swap his left mitten for the fingered glove (once per hero)
+      const gl = h.__arms.sides[0].gl; for (const c of gl.children) if (c !== glove) c.visible = false;
+      gl.add(glove); gloveHero = h;
+    }
     hero = h;
     prop.visible = holster.visible = lighter.visible = armed;
     prop.position.copy(PC.tp); prop.quaternion.copy(PC.tq);
@@ -180,9 +196,11 @@ var __TORCH = (function () {
     if (!T.ready || h !== hero || h.torso !== prop.parent) return;
     // his LEFT hand (arm 0, +x) draws and holds the torch; his RIGHT hand (arm 1) stays on the gun and brings the lighter
     if (i === 0) {
+      if (glove) { glove.morphTargetInfluences[0] = PC.mo; glove.morphTargetInfluences[1] = PC.mg; }
       const a = PC.a; if (!(a > 0)) return;
       H.lerp(PC.hr, a); el.lerp(PC.er, a);
-      if (T.state.phase === "lit") H.y += 0.015 * Math.sin(clock * 3.1);
+      // the hand locks onto the torch handle: fingers round it (grip frame R0), palm centre on the handle axis
+      if (PC.ow > 0) { gq.copy(PC.tq).multiply(gR0); gH.copy(gSC).applyQuaternion(gq); gH.subVectors(PC.tp, gH); H.lerp(gH, PC.ow); hq.slerp(gq, PC.ow); }
     } else if (i === 1) {
       // gun hand: its rest pose is H minus the offset this module added last frame
       if (!rest0) rest0 = new O.V3(); rest0.copy(H).sub(Dg);
