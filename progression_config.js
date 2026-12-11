@@ -12,6 +12,7 @@ var __PG_CONFIG = {
     player_max_hearts: 3,
     wave_time_limit: 25,      // seconds; enforced from step 2
     fast_clear_time: 15,      // seconds; used from step 4
+    adjust_enabled: false,    // step 4 on/off switch for the hidden adjustment; off = adjust stays at adjust_start
     adjust_start: 1.0,        // used from step 4
     adjust_step: 0.10,        // used from step 4
     adjust_min: 0.80,         // used from step 4

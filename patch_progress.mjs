@@ -1,4 +1,4 @@
-// Difficulty progression, step 1: config + data-driven wave list. Usage: node patch_progress.mjs <in.html> <out.html>
+// Difficulty progression (steps 1-3: config + wave list, time limits, F3 debug overlay). Usage: node patch_progress.mjs <in.html> <out.html>  (PG_RELEASE=1 = release build without the overlay)
 // Input is the v24 build (hit reaction); the output is a new file, never an in-place edit. Every replacement is exact
 // and must match exactly once, or the script throws.
 import fs from 'fs';
@@ -11,17 +11,21 @@ let s = fs.readFileSync(inp, 'utf8');
 const rep = (a, b, tag) => { const n = s.split(a).length - 1; if (n !== 1) throw new Error(`${tag}: expected 1 match, found ${n}`); s = s.replace(a, () => b); };
 const cfg = fs.readFileSync(path.join(dir, 'progression_config.js'), 'utf8');
 const mod = fs.readFileSync(path.join(dir, 'progression.js'), 'utf8');
+// PG_RELEASE=1 builds the release game: no F3 overlay, no per-wave console lines (spec section 9)
+const RELEASE = process.env.PG_RELEASE === '1';
+const dbg = RELEASE ? '' : fs.readFileSync(path.join(dir, 'progression_debug.js'), 'utf8') + '\n';
 
 // 1) config + runner, inlined next to the old director (kept as the fallback when use_level_waves is false)
-rep('var BP=new Se(.22,12,8)', cfg + '\n' + mod + '\nwindow.__PG=__PG;\nvar BP=new Se(.22,12,8)', 'insert config+runner');
+rep('var BP=new Se(.22,12,8)', cfg + '\n' + mod + '\nwindow.__PG=__PG;\n' + dbg + 'var BP=new Se(.22,12,8)', 'insert config+runner');
 
 // 2) the runner replaces the director; engine numbers and old ramps are applied once, at construction
 rep('qA=__WD.make({pace:Hu})',
-    'qA=(__PG.apply(Ue,__WD),__PG.config.use_level_waves?__PG.make({}):__WD.make({pace:Hu}))', 'director');
+    'qA=(__PG.apply(Ue,__WD),' + (RELEASE ? '' : '__PGDBG.init(()=>({st:qA.state,cfg:__PG.config,live:ri.reduce((m,D)=>m+(D.state==="dead"?0:1),0),hp:Qi.state.hp,max:Qi.state.max})),') + '__PG.config.use_level_waves?__PG.make({}):__WD.make({pace:Hu}))', 'director');
 // 3) hearts from the config
 rep('var Qi=zu(),Ii=Ou(),', 'var Qi=zu({max:__PG.config.settings.player_max_hearts}),Ii=Ou(),', 'hearts');
 // 4) the runner needs living critters by tier (for "giant dies" / "boss dies")
-rep('for(let m of qA.step(i,C,__L))', 'for(let m of qA.step(i,C,__L,__PG.tiers(ri)))', 'step');
+rep('for(let m of qA.step(i,C,__L))', 'for(let m of qA.step(i,C,__L,__PG.tiers(ri),Qi.state.hp))', 'step');
+RELEASE || rep('__wlEvent(m),i1(m)', '__wlEvent(m),__PGDBG.event(m),i1(m)', 'debug events');
 
 // 5) event handling: formation layout, wave label, no clear bonus for intro/rest, no camp spawns in the new system
 rep('else if(i.type==="spawn")for(let t of zA.spawn(i.tier,ot,{camp:JA.active?Ue.camp.spawn:null}))KA(t);',

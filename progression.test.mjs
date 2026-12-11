@@ -15,7 +15,7 @@ const seeded = (seed = 7) => () => (seed = (seed * 1664525 + 1013904223) % 42949
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // Tiny world: critters live until `kill(c, t)` says so. Returns every event plus per-wave summaries.
-function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand = seeded() } = {}) {
+function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand = seeded(), hearts = () => 3 } = {}) {
   const { __PG } = load();
   const run = __PG.make({ rand, cfg });
   let live = [], t = 0, peak = 0;
@@ -25,7 +25,7 @@ function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand
     for (const c of live) c.age += dt;
     live = live.filter((c) => !(kill ? kill(c, t) : c.age >= killAfter));
     const tiers = __PG.tiers(live);
-    for (const e of run.step(dt, live.length, 0, tiers)) {
+    for (const e of run.step(dt, live.length, 0, tiers, hearts(t))) {
       e.t = t; events.push(e);
       if (e.type === 'spawn') live.push({ tier: e.tier, role: e.role, age: 0, born: t });
       if (e.type === 'wave') waves.push({ n: e.n, kind: e.kind, start: t, spawns: [], formations: [], end: null });
@@ -264,4 +264,64 @@ test('wave_time_limit is read from the config', () => {
   const { events } = sim({ cfg: k, seconds: 60, kill: () => false });
   const e = clearOf(events, 1);
   assert.ok(Math.abs(e.t - (lastSpawnT(events, 1) + 10)) < 0.2);
+});
+
+// ---- step 3: results, hearts tracking, adjust fixed at 1.0 ----
+test('classify follows the spec: STRUGGLING first, then STRONG, else STEADY', () => {
+  const { __PG } = load();
+  const c = (heartsLost, heartsAtEnd, timedOut, clearTime) => __PG.classify({ heartsLost, heartsAtEnd, timedOut, clearTime });
+  assert.equal(c(2, 3, false, 5), 'STRUGGLING');          // lost 2 hearts
+  assert.equal(c(0, 1, false, 5), 'STRUGGLING');          // on the last heart, even with a fast clean clear
+  assert.equal(c(1, 1, false, 5), 'STRUGGLING');
+  assert.equal(c(0, 3, false, 15), 'STRONG');             // boundary: clear_time <= fast_clear_time
+  assert.equal(c(0, 3, false, 15.01), 'STEADY');
+  assert.equal(c(0, 3, true, 10), 'STEADY');              // timed out is never strong
+  assert.equal(c(1, 2, false, 5), 'STEADY');
+  // the spec's section 6 example
+  assert.equal(c(0, 3, false, 12), 'STRONG');             // cleared in 12 s, no damage
+  assert.equal(c(1, 2, false, 20), 'STEADY');             // 20 s, lost 1 heart, 2 left
+  assert.equal(c(1, 1, true, 25), 'STRUGGLING');          // timed out, 1 heart left
+});
+
+test('clear events report hearts lost, hearts at the end and the result (combat waves only)', () => {
+  // wave 1 runs from t=8.07 to 9.13 with instant-ish kills: lose 1 heart at t=8.5 and never heal
+  const r = sim({ seconds: 80, killAfter: 1, hearts: (t) => (t < 8.5 ? 3 : 2) });
+  const e1 = clearOf(r.events, 1);
+  assert.equal(e1.heartsLost, 1); assert.equal(e1.heartsAtEnd, 2); assert.equal(e1.result, 'STEADY');
+  const e2 = clearOf(r.events, 2);
+  assert.equal(e2.heartsLost, 0); assert.equal(e2.result, 'STRONG');
+  assert.equal(clearOf(r.events, 0).result, null);       // intro
+  assert.equal(clearOf(r.events, 4).result, null);       // rest
+});
+
+test('hearts lost counts every drop but a heal does not cancel them', () => {
+  // 3 -> 2 -> 3 (heal) -> 2, all inside wave 1 (8.07-9.13) = 2 lost
+  const r = sim({ seconds: 60, killAfter: 1, hearts: (t) => (t < 8.3 ? 3 : t < 8.6 ? 2 : t < 8.9 ? 3 : 2) });
+  const e = clearOf(r.events, 1);
+  assert.equal(e.heartsLost, 2); assert.equal(e.result, 'STRUGGLING');
+});
+
+test('mini-boss and boss waves never produce a result', () => {
+  const r = sim({ seconds: 400, killAfter: 1, hearts: () => 1 });
+  for (const n of [7, 9]) assert.equal(clearOf(r.events, n).result, null);
+  assert.equal(clearOf(r.events, 1).result, 'STRUGGLING'); // last heart
+});
+
+test('adjust stays fixed at adjust_start in step 3, whatever the results are', () => {
+  const strong = sim({ seconds: 300, killAfter: 0.5 });
+  const weak = sim({ seconds: 300, killAfter: 1, hearts: (t) => 1 });
+  for (const r of [strong, weak]) {
+    assert.equal(r.run.state.adjust, 1.0);
+    for (const e of r.events.filter((x) => x.type === 'clear')) assert.equal(e.adjust, 1.0);
+  }
+  assert.ok(strong.events.some((e) => e.result === 'STRONG'));
+  assert.ok(weak.events.some((e) => e.result === 'STRUGGLING'));
+});
+
+test('state exposes what the debug overlay needs', () => {
+  const { __PG } = load();
+  const run = __PG.make({ rand: seeded() });
+  const s = run.state;
+  for (const k of ['wave', 'idx', 'level', 'night', 'adjust', 'last', 'phase', 'cur']) assert.ok(k in s, k);
+  assert.equal(s.night, 1);
 });

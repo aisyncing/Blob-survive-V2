@@ -21,9 +21,16 @@ var __PG = (() => {
     if (config.use_level_waves && WD) { WD.isNight = () => false; WD.rampN = () => 1; }
   }
 
+  // spec section 6: STRUGGLING first, then STRONG, else STEADY. Step 3 only shows the result; step 4 acts on it.
+  function classify({ heartsLost, heartsAtEnd, timedOut, clearTime }, S = config.settings) {
+    if (heartsLost >= 2 || heartsAtEnd <= 1) return "STRUGGLING";
+    if (heartsLost === 0 && !timedOut && clearTime <= S.fast_clear_time) return "STRONG";
+    return "STEADY";
+  }
+
   function make({ rand = Math.random, cfg = config } = {}) {
     const S = cfg.settings;
-    const st = { wave: 0, idx: -1, level: 1, phase: "wait", t: S.first_wave_delay, surge: false, surgeT: 0, cur: null };
+    const st = { wave: 0, idx: -1, level: 1, night: 1, adjust: S.adjust_start, last: null, phase: "wait", t: S.first_wave_delay, surge: false, surgeT: 0, cur: null };
     const tierOf = (role) => cfg.role_tier[role];
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const expand = (enemies) => {
@@ -40,14 +47,21 @@ var __PG = (() => {
       const groups = def.groups.map((g) => mkGroup(g, !(g.delay > 0)));
       let total = 0;
       for (const g of def.groups) for (const [role, n] of Object.entries(g.enemies)) if (tierOf(role)) total += n;
-      st.cur = { def, n: st.wave, t: 0, groups, keySpawned: false, repeatT: def.repeat ? def.repeat.every : 0 };
+      st.cur = { def, n: st.wave, t: 0, groups, keySpawned: false, repeatT: def.repeat ? def.repeat.every : 0, hp0: st.hp, prevHp: st.hp, lost: 0 };
       st.phase = "fight";
       out.push({ type: "wave", n: st.wave, total, night: false, kind: def.kind, label: def.label, idx: st.idx, level: st.level });
     }
 
     function endWave(out, timedOut) {
       const c = st.cur;
-      out.push({ type: "clear", n: c.n, night: false, kind: c.def.kind, bonus: c.def.kind === "combat" || c.def.kind === "miniboss" || c.def.kind === "boss", timedOut: !!timedOut, clearTime: c.spawnedAt === undefined ? c.t : c.t - c.spawnedAt });
+      const clearTime = c.spawnedAt === undefined ? c.t : c.t - c.spawnedAt;
+      const heartsAtEnd = st.hp === undefined ? 0 : st.hp;
+      let result = null;
+      if (c.def.kind === "combat") { // rest, mini-boss and boss waves never count
+        result = classify({ heartsLost: c.lost, heartsAtEnd, timedOut: !!timedOut, clearTime }, S);
+        st.last = { n: c.n, result, heartsLost: c.lost, heartsAtEnd, clearTime, timedOut: !!timedOut };
+      }
+      out.push({ heartsLost: c.lost, heartsAtEnd, result, adjust: st.adjust, type: "clear", n: c.n, night: false, kind: c.def.kind, bonus: c.def.kind === "combat" || c.def.kind === "miniboss" || c.def.kind === "boss", timedOut: !!timedOut, clearTime: c.spawnedAt === undefined ? c.t : c.t - c.spawnedAt });
       st.cur = null;
       st.idx++;
       if (st.idx >= cfg.waves.length) { out.push({ type: "level_clear", level: st.level }); st.level++; st.idx = 1; }
@@ -61,8 +75,12 @@ var __PG = (() => {
       reset() { st.wave = 0; st.idx = -1; st.level = 1; st.phase = "wait"; st.t = S.first_wave_delay; st.surge = false; st.surgeT = 0; st.cur = null; },
       setSurge(on) { st.surge = on; st.surgeT = 0.2; },
       // dt seconds; liveCount = living critters; liveThreat unused here (kept for the old signature); live = tiers(...) counts
-      step(dt, liveCount, liveThreat, live) {
+      step(dt, liveCount, liveThreat, live, hearts) {
         const out = [];
+        if (hearts !== undefined) {
+          if (st.cur) { if (hearts < st.cur.prevHp) st.cur.lost += st.cur.prevHp - hearts; st.cur.prevHp = hearts; }
+          st.hp = hearts;
+        }
         let emitted = 0;
         const room = () => S.max_living_enemies - liveCount - emitted;
         if (st.surge && st.wave > 0) {
@@ -111,5 +129,5 @@ var __PG = (() => {
     };
   }
 
-  return { config, make, apply, tiers };
+  return { config, make, apply, tiers, classify };
 })();
