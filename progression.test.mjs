@@ -27,7 +27,7 @@ function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand
     const tiers = __PG.tiers(live);
     for (const e of run.step(dt, live.length, 0, tiers)) {
       e.t = t; events.push(e);
-      if (e.type === 'spawn') live.push({ tier: e.tier, role: e.role, age: 0 });
+      if (e.type === 'spawn') live.push({ tier: e.tier, role: e.role, age: 0, born: t });
       if (e.type === 'wave') waves.push({ n: e.n, kind: e.kind, start: t, spawns: [], formations: [], end: null });
       const w = waves[waves.length - 1];
       if (e.type === 'spawn' && w) w.spawns.push(e.role);
@@ -92,12 +92,14 @@ test('intro ends after 6 s and each wave ends by its own rule', () => {
 });
 
 test('alive_at_most waves wait until few enough enemies are left', () => {
-  // nobody dies before t=60 -> wave 1 (8 walkers, ends at <=2 alive) must not end early
-  const late = sim({ seconds: 120, kill: (c, t) => t > 60 && c.age > 0.5 });
-  assert.ok(late.waves.find((w) => w.n === 1).end > 60, 'wave 1 ended before anyone died');
-  // nobody ever dies -> it never ends
+  // nobody dies before t=15: wave 1 (8 walkers, ends at <=2 alive, spawned by ~t=2.5) must wait, then end by the alive rule, not the limit
+  const r = sim({ seconds: 120, kill: (c, t) => t > 15 && c.age > 0.5 });
+  const e = clearOf(r.events, 1);
+  assert.ok(e.t > 15, 'wave 1 ended before anyone died');
+  assert.equal(e.timedOut, false);
+  // nobody ever dies -> only the time limit ends it
   const never = sim({ seconds: 120, kill: () => false });
-  assert.ok(!never.waves.find((w) => w.n === 1).end);
+  assert.equal(clearOf(never.events, 1).timedOut, true);
 });
 
 test('wave 1 ends the moment alive drops to 2 (8 spawned)', () => {
@@ -180,4 +182,86 @@ test('an edited config value changes the run without touching code (hearts, cap,
   const k = clone(c); k.waves[1].groups[0].enemies.walker = 3; k.waves[1].ends.n = 0;
   const { waves } = sim({ cfg: k, seconds: 60 });
   assert.equal(waves.find((w) => w.n === 1).spawns.length, 3);
+});
+
+// ---- step 2: pacing and time limits ----
+const lastSpawnT = (events, n) => { let wave = -1, t = null; for (const e of events) { if (e.type === 'wave') wave = e.n; if (e.type === 'spawn' && wave === n) t = e.t; } return t; };
+const clearOf = (events, n) => events.find((e) => e.type === 'clear' && e.n === n);
+
+test('time limit: hiding with a few enemies alive ends the wave 25 s after the last spawn, and the next wave starts anyway', () => {
+  const base = sim({ seconds: 100, killAfter: 1 });
+  const w2start = base.events.find((x) => x.type === 'wave' && x.n === 2).t;
+  // wave 2 ends at <=4 alive; spare 5 walkers born in wave 2, kill everything else after 1 s
+  let spared = 0;
+  const r = sim({ seconds: 300, kill: (c) => {
+    if (c.born >= w2start - 0.01 && c.born < w2start + 3 && c.keep === undefined) c.keep = spared < 5 ? (spared++, true) : false;
+    return c.age > 1 && !c.keep;
+  } });
+  assert.equal(spared, 5);
+  const e = clearOf(r.events, 2);
+  assert.ok(e, 'wave 2 never ended');
+  assert.equal(e.timedOut, true);
+  const last = lastSpawnT(r.events, 2);
+  assert.ok(Math.abs(e.t - (last + 25)) < 0.2, 'ended ' + (e.t - last).toFixed(2) + ' s after the last spawn');
+  const w3 = r.events.find((x) => x.type === 'wave' && x.n === 3);
+  assert.ok(w3 && w3.t - e.t < 1, 'next wave did not start right after');
+});
+
+test('time limit: leftover enemies stay alive when time runs out', () => {
+  // nobody ever dies in wave 1: all 8 walkers remain when the limit ends the wave
+  const { events } = sim({ seconds: 60, kill: () => false });
+  const e = clearOf(events, 1);
+  assert.equal(e.timedOut, true);
+  const spawned = events.filter((x) => x.type === 'spawn' && x.t < e.t && x.t > events.find((y) => y.type === 'wave' && y.n === 1).t).length;
+  assert.equal(spawned, 8);
+  // the runner never asks for a kill: it only emits wave/formation/spawn/clear events
+  assert.ok(events.every((x) => ['wave', 'formation', 'spawn', 'clear', 'level_clear'].includes(x.type)));
+});
+
+test('the limit counts from the last spawn, not the wave start (queued spawns under a small cap)', () => {
+  const k = clone(load().__PG_CONFIG); k.settings.max_living_enemies = 4;
+  // enemies live 12 s under a cap of 4: spawns queue for about 36 s, longer than the limit, which must wait for the last spawn
+  const { events } = sim({ cfg: k, seconds: 400, kill: (c) => c.age > 12 });
+  const e = clearOf(events, 2);
+  assert.ok(e, 'wave 2 never ended');
+  const start = events.find((x) => x.type === 'wave' && x.n === 2).t, last = lastSpawnT(events, 2);
+  assert.ok(last - start > 25, 'test setup: spawns should take longer than the limit (' + (last - start).toFixed(1) + ' s)');
+  assert.ok(!e.timedOut, 'must not time out while spawns are still queued');
+});
+
+test('fast kills start the next wave sooner than slow kills', () => {
+  const fast = sim({ seconds: 300, killAfter: 0.5 }), slow = sim({ seconds: 300, killAfter: 6 });
+  const t = (r, n) => r.events.find((x) => x.type === 'wave' && x.n === n).t;
+  assert.ok(t(fast, 3) < t(slow, 3) - 5, 'fast ' + t(fast, 3).toFixed(1) + ' vs slow ' + t(slow, 3).toFixed(1));
+  for (const n of [1, 2, 3]) assert.equal(clearOf(fast.events, n).timedOut, false);
+});
+
+test('mini-boss and boss waves have no time limit', () => {
+  const r = sim({ seconds: 500, kill: (c) => (c.role === 'giant' || c.role === 'boss' ? c.age > 200 : c.age > 1) });
+  const w7 = clearOf(r.events, 7), w9 = clearOf(r.events, 9);
+  assert.ok(w7 && w9);
+  const st = (n) => r.events.find((x) => x.type === 'wave' && x.n === n).t;
+  assert.ok(w7.t - st(7) >= 200, 'mini-boss wave ended early');
+  assert.ok(w9.t - st(9) >= 200, 'boss wave ended early');
+  assert.equal(w7.timedOut, false); assert.equal(w9.timedOut, false);
+});
+
+test('rest and intro waves keep their own timers (no time-limit path)', () => {
+  const r = sim({ seconds: 120, killAfter: 1 });
+  for (const n of [0, 4]) assert.equal(clearOf(r.events, n).timedOut, false);
+});
+
+test('clear events report clearTime (since the last spawn) for the later hidden adjustment', () => {
+  const r = sim({ seconds: 80, killAfter: 1 });
+  const e = clearOf(r.events, 1);
+  assert.ok(e.clearTime > 0 && e.clearTime < 10, 'clearTime ' + e.clearTime);
+  const slow = sim({ seconds: 80, kill: () => false });
+  assert.ok(Math.abs(clearOf(slow.events, 1).clearTime - 25) < 0.2);
+});
+
+test('wave_time_limit is read from the config', () => {
+  const k = clone(load().__PG_CONFIG); k.settings.wave_time_limit = 10;
+  const { events } = sim({ cfg: k, seconds: 60, kill: () => false });
+  const e = clearOf(events, 1);
+  assert.ok(Math.abs(e.t - (lastSpawnT(events, 1) + 10)) < 0.2);
 });

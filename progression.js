@@ -45,9 +45,9 @@ var __PG = (() => {
       out.push({ type: "wave", n: st.wave, total, night: false, kind: def.kind, label: def.label, idx: st.idx, level: st.level });
     }
 
-    function endWave(out) {
+    function endWave(out, timedOut) {
       const c = st.cur;
-      out.push({ type: "clear", n: c.n, night: false, kind: c.def.kind, bonus: c.def.kind === "combat" || c.def.kind === "miniboss" || c.def.kind === "boss" });
+      out.push({ type: "clear", n: c.n, night: false, kind: c.def.kind, bonus: c.def.kind === "combat" || c.def.kind === "miniboss" || c.def.kind === "boss", timedOut: !!timedOut, clearTime: c.spawnedAt === undefined ? c.t : c.t - c.spawnedAt });
       st.cur = null;
       st.idx++;
       if (st.idx >= cfg.waves.length) { out.push({ type: "level_clear", level: st.level }); st.level++; st.idx = 1; }
@@ -97,12 +97,15 @@ var __PG = (() => {
           if (gr.pos < gr.list.length) break; // later groups wait for room
         }
         const allSpawned = c.groups.every((g) => g.released && g.pos >= g.list.length);
+        if (allSpawned && c.spawnedAt === undefined) c.spawnedAt = c.t; // the moment the last enemy spawns
         const e = def.ends;
         let done = false;
         if (e.type === "timer") done = c.t >= e.seconds;
         else if (spawnedNow === 0 && allSpawned && e.type === "alive_at_most") done = liveCount <= e.n;
         else if (spawnedNow === 0 && c.keySpawned && e.type === "key_dead") done = !!live && live[tierOf(e.role)] === 0;
-        if (done) endWave(out);
+        let timedOut = false;
+        if (!done && def.time_limit && c.spawnedAt !== undefined && c.t - c.spawnedAt >= S.wave_time_limit) { done = true; timedOut = true; }
+        if (done) endWave(out, timedOut);
         return out;
       },
     };

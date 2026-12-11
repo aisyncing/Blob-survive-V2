@@ -14,11 +14,11 @@
       const sp = H.spawner, PG = window.__PG;
       if (!PG) throw new Error("__PG missing");
       const begin0 = sp.begin, spawn0 = sp.spawn, reform0 = sp.reform;
-      let rows = [], seg = null, peak = 0, begins = 0, spawns = 0;
+      let rows = [], seg = null, peak = 0, begins = 0, spawns = 0, spare = null, spareN = 0, lastSpawnSim = -1;
       sp.begin = function (n, ...a) { begins++; rows.push({ n, tiers: {}, segs: [], mids: new Set() }); seg = null; return begin0.call(this, n, ...a); };
       sp.reform = function (shape, total, p, flip) { const r = reform0.call(this, shape, total, p, flip); const row = rows[rows.length - 1]; seg = { shape, total, flip: !!flip, pattern: r, pts: [] }; row && row.segs.push(seg); return r; };
       sp.spawn = function (tier, p, o) {
-        spawns++; const res = spawn0.call(this, tier, p, o); const row = rows[rows.length - 1];
+        spawns++; const res = spawn0.call(this, tier, p, o); const row = rows[rows.length - 1]; lastSpawnSim = sim; if (spare && row && row.n === 1) for (const c of res) if (spareN < 4) { spare.add(c); spareN++; }
         if (row) { row.tiers[tier] = (row.tiers[tier] || 0) + 1; for (const c of res) { if (seg) seg.pts.push({ x: c.x - p.x, y: c.y - p.y }); if (!window.__k0) { window.__k0 = 1; L("critterKeys=" + Object.keys(c).filter(k => /warn|rise|spawn/i.test(k)).map(k => k + "=" + c[k]).join(",")); } row.speeds = (row.speeds || []).concat([[tier, +c.speed.toFixed(3)]]); } }
         return res;
       };
@@ -30,7 +30,7 @@
         if (god) {
           H.health.state.hp = H.health.state.max;
           for (const c of H.critters.slice()) {
-            if (c.state === "dead" || c.state === "warn" || c.state === "rise") continue;
+            if (c.state === "dead" || c.state === "warn" || c.state === "rise" || (spare && spare.has(c))) continue;
             if (c.__t0 === undefined) c.__t0 = sim; else if (sim - c.__t0 >= killAt) H.damageAs(c, "test");
           }
         }
@@ -57,6 +57,23 @@
       const r2 = rows.find(r => r.n === 2);
       if (!r2 || (r2.tiers.mid || 0) !== 14) fail("B: wave 2 spawned " + JSON.stringify(r2 && r2.tiers) + ", want 14 mids");
       PG.config.settings.max_living_enemies = 40; killAt = 0.8;
+
+      // D: hiding. Wave 1 ends at <=2 alive; 4 of its walkers are never killed. The 25 s limit (from the last spawn) must start wave 2 anyway,
+      // and the 4 leftovers must still be alive then.
+      rows = []; begins = 0; spawns = 0; peak = 0; sim = 0; spare = new Set(); spareN = 0; lastSpawnSim = -1;
+      H.startRun(); H.tutorial.skip(); god = true;
+      let w1Last = -1, w2At = -1; k = 0;
+      while (w2At < 0 && k++ < 200 * 60) { frame(); if (rows.length && rows[rows.length - 1].n === 1) w1Last = lastSpawnSim; if (rows.some(r => r.n === 2)) w2At = sim; }
+      const alive = [...spare].filter(c => c.state !== "dead").length, gap = w2At - w1Last;
+      L("D spared=" + spareN + " aliveAtWave2=" + alive + " wave2 " + gap.toFixed(1) + " s after wave 1's last spawn");
+      if (spareN < 4) fail("D: could not spare 4 critters (" + spareN + ")");
+      if (w2At < 0) fail("D: wave 2 never started while 4 enemies hid (limit not applied)");
+      else {
+        const lim = PG.config.settings.wave_time_limit;
+        if (gap < lim - 2 || gap > lim + 6) fail("D: wave 2 started " + gap.toFixed(1) + " s after the last spawn, want about " + lim);
+        if (alive < 4) fail("D: only " + alive + " of the 4 hidden enemies still alive at wave 2");
+      }
+      spare = null;
 
       // C: the whole list, then into the replay
       rows = []; begins = 0; spawns = 0; peak = 0; sim = 0;
