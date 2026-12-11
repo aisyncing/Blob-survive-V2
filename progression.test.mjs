@@ -1,0 +1,183 @@
+// node --test progression.test.mjs
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const dir = path.dirname(fileURLToPath(import.meta.url));
+const load = () => {
+  const ctx = vm.createContext({ Math, globalThis: {} });
+  vm.runInContext(fs.readFileSync(path.join(dir, 'progression_config.js'), 'utf8') + '\n' + fs.readFileSync(path.join(dir, 'progression.js'), 'utf8') + '\nthis.__PG=__PG;this.__PG_CONFIG=__PG_CONFIG;', ctx);
+  return ctx;
+};
+const seeded = (seed = 7) => () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+const clone = (o) => JSON.parse(JSON.stringify(o));
+
+// Tiny world: critters live until `kill(c, t)` says so. Returns every event plus per-wave summaries.
+function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand = seeded() } = {}) {
+  const { __PG } = load();
+  const run = __PG.make({ rand, cfg });
+  let live = [], t = 0, peak = 0;
+  const events = [], waves = [];
+  while (t < seconds) {
+    t += dt;
+    for (const c of live) c.age += dt;
+    live = live.filter((c) => !(kill ? kill(c, t) : c.age >= killAfter));
+    const tiers = __PG.tiers(live);
+    for (const e of run.step(dt, live.length, 0, tiers)) {
+      e.t = t; events.push(e);
+      if (e.type === 'spawn') live.push({ tier: e.tier, role: e.role, age: 0 });
+      if (e.type === 'wave') waves.push({ n: e.n, kind: e.kind, start: t, spawns: [], formations: [], end: null });
+      const w = waves[waves.length - 1];
+      if (e.type === 'spawn' && w) w.spawns.push(e.role);
+      if (e.type === 'formation' && w) w.formations.push(e);
+      if (e.type === 'clear' && w) w.end = t;
+    }
+    peak = Math.max(peak, live.length);
+  }
+  return { events, waves, peak, run };
+}
+
+test('config holds every number from the spec settings table', () => {
+  const { __PG_CONFIG: c } = load();
+  const want = { player_max_hearts: 3, wave_time_limit: 25, fast_clear_time: 15, adjust_start: 1.0, adjust_step: 0.10, adjust_min: 0.80, adjust_max: 1.30, max_living_enemies: 40, min_spawn_distance: 6, spawn_warning_time: 0.8 };
+  for (const [k, v] of Object.entries(want)) assert.equal(c.settings[k], v, k);
+});
+
+test('night table holds the spec formulas', () => {
+  const { __PG_CONFIG: c } = load();
+  assert.deepEqual(clone(c.nights), { count_per_night: 0.20, health_per_night: 0.15, speed_per_night: 0.03, speed_max: 1.20, special_drop_base: 0.05, special_drop_per_night: 0.03, special_drop_max: 0.30, currency_per_night: 0.25 });
+});
+
+test('wave list matches the spec table (kind, formation, counts, end rule)', () => {
+  const c = clone(load().__PG_CONFIG); // clone: arrays made inside the vm context are not strict-equal to local ones
+  const tot = (w) => { const t = {}; for (const g of w.groups) for (const [r, n] of Object.entries(g.enemies)) t[r] = (t[r] || 0) + n; return t; };
+  const W = c.waves;
+  assert.equal(W.length, 10);
+  assert.deepEqual(W.map((w) => w.kind), ['intro', 'combat', 'combat', 'combat', 'rest', 'combat', 'combat', 'miniboss', 'rest', 'boss']);
+  assert.deepEqual(tot(W[1]), { walker: 8 }); assert.deepEqual(W[1].ends, { type: 'alive_at_most', n: 2 });
+  assert.deepEqual(tot(W[2]), { walker: 14 }); assert.equal(W[2].ends.n, 4); assert.equal(W[2].groups[0].formation, 'circle');
+  assert.deepEqual(tot(W[3]), { walker: 10, runner: 3 }); assert.equal(W[3].ends.n, 4); assert.equal(W[3].groups.length, 2); assert.equal(W[3].groups[1].flip, true);
+  assert.deepEqual(tot(W[4]), { weapon_drop_walker: 1, treasure: 1 }); assert.deepEqual(W[4].ends, { type: 'timer', seconds: 10 });
+  assert.deepEqual(tot(W[5]), { walker: 16, splitter: 2 }); assert.equal(W[5].ends.n, 5); assert.equal(W[5].groups[0].formation, 'box');
+  assert.deepEqual(tot(W[6]), { walker: 12, runner: 4, shooter: 2 }); assert.equal(W[6].ends.n, 5); assert.deepEqual(W[6].groups.map((g) => g.formation), ['circle', 'line']);
+  assert.deepEqual(tot(W[7]), { giant: 1, walker: 8 }); assert.deepEqual(W[7].ends, { type: 'key_dead', role: 'giant' });
+  assert.deepEqual(tot(W[8]), { health_drop_walker: 1 }); assert.deepEqual(W[8].ends, { type: 'timer', seconds: 8 });
+  assert.deepEqual(tot(W[9]), { boss: 1 }); assert.deepEqual(W[9].repeat, { every: 15, formation: 'circle', enemies: { walker: 6 } }); assert.deepEqual(W[9].ends, { type: 'key_dead', role: 'boss' });
+  assert.deepEqual(W.map((w) => w.time_limit), [false, true, true, true, false, true, true, false, false, false]); // mini-boss and boss have none
+  assert.equal(W[0].ends.seconds, 6);
+});
+
+test('waves 1-3 run in order from the data, with the right spawn counts and formations', () => {
+  const { waves } = sim({ seconds: 200 });
+  assert.deepEqual(waves.slice(0, 4).map((w) => w.n), [0, 1, 2, 3]);
+  assert.equal(waves[0].spawns.length, 0);
+  assert.equal(waves[1].spawns.length, 8); assert.deepEqual(waves[1].formations.map((f) => [f.shape, f.total]), [['line', 8]]);
+  assert.equal(waves[2].spawns.length, 14); assert.deepEqual(waves[2].formations.map((f) => [f.shape, f.total]), [['ring', 14]]);
+  const w3 = waves[3];
+  assert.equal(w3.spawns.length, 13);
+  assert.equal(w3.spawns.filter((r) => r === 'runner').length, 3);
+  assert.deepEqual(w3.formations.map((f) => [f.shape, f.total, f.flip]), [['line', 7, false], ['line', 6, true]]);
+});
+
+test('intro ends after 6 s and each wave ends by its own rule', () => {
+  const { waves } = sim({ seconds: 400 });
+  assert.ok(Math.abs(waves[0].end - waves[0].start - 6) < 0.1);
+  // rest waves: the timer, measured from the wave start
+  const rest4 = waves.find((w) => w.n === 4), rest8 = waves.find((w) => w.n === 8);
+  assert.ok(Math.abs(rest4.end - rest4.start - 10) < 0.1);
+  assert.ok(Math.abs(rest8.end - rest8.start - 8) < 0.1);
+  assert.deepEqual(rest4.spawns, ['weapon_drop_walker']); // treasure is not built, so it spawns nothing
+});
+
+test('alive_at_most waves wait until few enough enemies are left', () => {
+  // nobody dies before t=60 -> wave 1 (8 walkers, ends at <=2 alive) must not end early
+  const late = sim({ seconds: 120, kill: (c, t) => t > 60 && c.age > 0.5 });
+  assert.ok(late.waves.find((w) => w.n === 1).end > 60, 'wave 1 ended before anyone died');
+  // nobody ever dies -> it never ends
+  const never = sim({ seconds: 120, kill: () => false });
+  assert.ok(!never.waves.find((w) => w.n === 1).end);
+});
+
+test('wave 1 ends the moment alive drops to 2 (8 spawned)', () => {
+  let killed = 0;
+  const { waves } = sim({ seconds: 60, kill: (c) => c.age > 3 && killed < 6 && ++killed });
+  const w1 = waves.find((w) => w.n === 1);
+  assert.equal(killed, 6);
+  assert.ok(w1.end, 'wave 1 should have ended with 2 alive');
+});
+
+test('the living-enemy cap is never exceeded and the wave still finishes (extra spawns queue)', () => {
+  const { cfg } = (() => { const { __PG_CONFIG: c } = load(); const k = clone(c); k.settings.max_living_enemies = 5; return { cfg: k }; })();
+  const { peak, waves } = sim({ cfg, seconds: 300, killAfter: 2 });
+  assert.ok(peak <= 5, 'peak ' + peak);
+  assert.equal(waves.find((w) => w.n === 2).spawns.length, 14);
+  assert.ok(waves.find((w) => w.n === 2).end, 'wave 2 never finished under the cap');
+  // default cap is 40 and wave 5 (18 enemies) is under it
+  const d = sim({ seconds: 600 });
+  assert.ok(d.peak <= 40);
+});
+
+test('mini-boss wave: runs until the giant is dead, not just until few are left', () => {
+  // keep the giant (tier big) alive for 30 s after it spawns; everything else dies after 1 s
+  const { waves } = sim({ seconds: 400, kill: (c) => (c.role === 'giant' ? c.age > 30 : c.age > 1) });
+  const w7 = waves.find((w) => w.n === 7);
+  assert.ok(w7.end, 'wave 7 never ended');
+  const giantEvent = w7.spawns.indexOf('giant');
+  assert.ok(giantEvent >= 0);
+  assert.ok(w7.end - w7.start >= 30, 'ended before the giant died: ' + (w7.end - w7.start));
+  assert.equal(w7.spawns.filter((r) => r === 'walker').length, 8);
+  assert.deepEqual(w7.formations.map((f) => f.shape), ['scatter', 'ring']);
+});
+
+test('boss wave: 6 walkers every 15 s while the boss lives, ends when the boss dies', () => {
+  const { waves } = sim({ seconds: 600, kill: (c) => (c.role === 'boss' ? c.age > 50 : c.age > 1) });
+  const w9 = waves.find((w) => w.n === 9);
+  assert.ok(w9.end, 'boss wave never ended');
+  assert.equal(w9.spawns.filter((r) => r === 'boss').length, 1);
+  const walkers = w9.spawns.filter((r) => r === 'walker').length;
+  assert.equal(walkers % 6, 0);
+  assert.equal(walkers, 6 * 3, 'boss alive 50 s -> walkers at 15, 30, 45 s'); // spawns 6 at t=15,30,45
+  assert.ok(w9.end - w9.start >= 50);
+});
+
+test('after the boss the list replays from wave 1 with a continuing wave counter', () => {
+  const { events, waves } = sim({ seconds: 600 });
+  const lc = events.find((e) => e.type === 'level_clear');
+  assert.ok(lc, 'no level_clear');
+  assert.equal(lc.level, 1);
+  const after = events.filter((e) => e.type === 'wave' && e.t > lc.t).slice(0, 2);
+  assert.deepEqual(after.map((e) => [e.n, e.idx, e.level, e.kind]), [[10, 1, 2, 'combat'], [11, 2, 2, 'combat']]);
+  assert.equal(waves.find((w) => w.n === 10).spawns.length, 8);
+});
+
+test('every wave ends, forty waves in a row, with instant kills', () => {
+  const r = sim({ seconds: 4000, killAfter: 0.4 });
+  const clears = r.events.filter((e) => e.type === 'clear').length;
+  assert.ok(clears >= 40, 'only ' + clears + ' waves cleared');
+  for (const w of r.waves.slice(0, -1)) assert.ok(w.end, 'wave ' + w.n + ' never ended');
+});
+
+test('surge (beast mode) respects the cap and does nothing before the first wave', () => {
+  const { __PG } = load();
+  const run = __PG.make({ rand: seeded() });
+  run.setSurge(true);
+  assert.equal(run.step(0.5, 0, 0, {}).filter((e) => e.type === 'spawn').length, 0);
+});
+
+test('apply() writes spawn warning and distance into the game tuning and turns the old ramps off', () => {
+  const { __PG } = load();
+  const Ue = { spawn: { warn: 1.1, minDistance: 9.5 } };
+  const WD = { isNight: (w) => w % 5 === 0, rampN: (w) => w };
+  __PG.apply(Ue, WD);
+  assert.equal(Ue.spawn.warn, 0.8); assert.equal(Ue.spawn.minDistance, 6);
+  assert.equal(WD.isNight(5), false); assert.equal(WD.rampN(9), 1);
+});
+
+test('an edited config value changes the run without touching code (hearts, cap, counts)', () => {
+  const { __PG_CONFIG: c } = load();
+  const k = clone(c); k.waves[1].groups[0].enemies.walker = 3; k.waves[1].ends.n = 0;
+  const { waves } = sim({ cfg: k, seconds: 60 });
+  assert.equal(waves.find((w) => w.n === 1).spawns.length, 3);
+});

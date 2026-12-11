@@ -1,0 +1,45 @@
+// Difficulty progression, step 1: config + data-driven wave list. Usage: node patch_progress.mjs <in.html> <out.html>
+// Input is the v24 build (hit reaction); the output is a new file, never an in-place edit. Every replacement is exact
+// and must match exactly once, or the script throws.
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+const [, , inp, outp] = process.argv;
+if (!inp || !outp || inp === outp) throw new Error('usage: in.html out.html (different files)');
+const dir = path.dirname(fileURLToPath(import.meta.url));
+let s = fs.readFileSync(inp, 'utf8');
+const rep = (a, b, tag) => { const n = s.split(a).length - 1; if (n !== 1) throw new Error(`${tag}: expected 1 match, found ${n}`); s = s.replace(a, () => b); };
+const cfg = fs.readFileSync(path.join(dir, 'progression_config.js'), 'utf8');
+const mod = fs.readFileSync(path.join(dir, 'progression.js'), 'utf8');
+
+// 1) config + runner, inlined next to the old director (kept as the fallback when use_level_waves is false)
+rep('var BP=new Se(.22,12,8)', cfg + '\n' + mod + '\nwindow.__PG=__PG;\nvar BP=new Se(.22,12,8)', 'insert config+runner');
+
+// 2) the runner replaces the director; engine numbers and old ramps are applied once, at construction
+rep('qA=__WD.make({pace:Hu})',
+    'qA=(__PG.apply(Ue,__WD),__PG.config.use_level_waves?__PG.make({}):__WD.make({pace:Hu}))', 'director');
+// 3) hearts from the config
+rep('var Qi=zu(),Ii=Ou(),', 'var Qi=zu({max:__PG.config.settings.player_max_hearts}),Ii=Ou(),', 'hearts');
+// 4) the runner needs living critters by tier (for "giant dies" / "boss dies")
+rep('for(let m of qA.step(i,C,__L))', 'for(let m of qA.step(i,C,__L,__PG.tiers(ri)))', 'step');
+
+// 5) event handling: formation layout, wave label, no clear bonus for intro/rest, no camp spawns in the new system
+rep('else if(i.type==="spawn")for(let t of zA.spawn(i.tier,ot,{camp:JA.active?Ue.camp.spawn:null}))KA(t);',
+    'else if(i.type==="formation")zA.reform(i.shape,i.total,ot,i.flip);else if(i.type==="spawn")for(let t of zA.spawn(i.tier,ot,{camp:JA.active&&!globalThis.__PGon?Ue.camp.spawn:null}))KA(t);', 'i1 events');
+rep('BA.banner(i.night?"Night "+i.n/5:"Wave "+i.n,Jl)', 'BA.banner(i.label||(i.night?"Night "+i.n/5:"Wave "+i.n),Jl)', 'banner');
+rep('let t=jA.waveBonus*i.n;Ii.state.points+=t;let e="+"+t+" bonus";',
+    'let t=i.bonus===!1?0:jA.waveBonus*i.n;Ii.state.points+=t;let e=t?"+"+t+" bonus":"";', 'bonus');
+
+// 6) spawner: a box formation, and reform() so a wave can lay out several groups (line from each side, circle then line)
+rep('let b={zones:d,scatter:u,ring:w,line:C,cluster:m,gates:x};',
+    'function BX(G,U){let t=(r.idx+.5)/Math.max(1,r.total),hw=(a.ring.min+a.ring.max)/2*.85;for(let y=0;y<a.tries;y++){let q=((t+r.a0/o+(y?f(-.04,.04)*Math.min(3,y):0))%1+1)%1,k=Math.floor(q*4),z=q*4-k,sc=y>8?f(.8,1.2):1,px=(k===0?-hw+2*hw*z:k===1?hw:k===2?hw-2*hw*z:-hw)*sc,py=(k===0?-hw:k===1?-hw+2*hw*z:k===2?hw:hw-2*hw*z)*sc,X=U.x+px,Y=U.y+py;if(h(G,X,Y,U)&&g(G,X,Y))return{x:X,y:Y}}return null}let b={zones:d,scatter:u,ring:w,line:C,cluster:m,gates:x,box:BX};',
+    'spawner box');
+rep(',hot(G,U,F=1.65){',
+    ',reform(G,U,F,J){let y=b[G]?G:"zones";c().length||(r.pattern=y),r.total=Math.max(1,U),r.idx=0,r.centre=null,r.placed.length=0,r.a0=e()*o,J&&(r.edge=(r.edge+2)%4),r.lineT=r.edge<2?f(s.minX+8,s.maxX-8):f(s.minY+5,s.maxY-5);return r.pattern},hot(G,U,F=1.65){', 'spawner reform');
+
+// 7) the wave list is the only source of difficulty: no per-wave lunge chance, no minis shed by walkers, no anti-camp minis
+rep('j=G!=="big"&&e()<Ju(r.n)', 'j=G!=="big"&&!globalThis.__PGon&&e()<Ju(r.n)', 'lunge');
+rep('this.tier!=="mid"||(globalThis.__waveLog', 'this.tier!=="mid"||globalThis.__PGon||(globalThis.__waveLog', 'walker shed');
+rep('m.hot&&(globalThis.__waveLog?.at(-1)?.n??0)>3)for(let D of zA.hot(', 'm.hot&&!globalThis.__PGon&&(globalThis.__waveLog?.at(-1)?.n??0)>3)for(let D of zA.hot(', 'hot minis');
+
+fs.writeFileSync(outp, s); console.log('ok', s.length);
