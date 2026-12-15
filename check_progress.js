@@ -12,7 +12,7 @@
       let T = performance.now(), sim = 0, god = false, killAt = 0.8;
       const S = H.stage; S.renderer.render = () => {};
       const sp = H.spawner, PG = window.__PG;
-      if (!PG) throw new Error("__PG missing");
+      if (!PG) throw new Error("__PG missing"); PG.config.settings.adjust_enabled = false; // plain wave list; check_adjust.js covers the adjustment
       const begin0 = sp.begin, spawn0 = sp.spawn, reform0 = sp.reform;
       let rows = [], seg = null, peak = 0, begins = 0, spawns = 0, spare = null, spareN = 0, lastSpawnSim = -1;
       sp.begin = function (n, ...a) { begins++; rows.push({ n, tiers: {}, segs: [], mids: new Set() }); seg = null; return begin0.call(this, n, ...a); };
@@ -84,11 +84,11 @@
       k = 0;
       while (!rows.some(r => r.n === 11) && k++ < 1800 * 60) {
         frame();
-        if (k % 30 === 0) { const t = (document.querySelector("#waveV") || {}).textContent || ""; huds.add(t); if (/NIGHT/i.test(t)) hudBad = true; }
+        if (k % 30 === 0) { const t = (document.querySelector("#waveV") || {}).textContent || ""; huds.add(t); { const n = +(t.match(/WAVE (\d+)/i) || [])[1]; if (n && /NIGHT/i.test(t) !== (window.__DAY.phaseOf(n) === "night")) hudBad = true; } }
       }
       L("C frames=" + k + " sim=" + sim.toFixed(0) + " waves=" + rows.map(r => r.n).join(",") + " peak=" + peak + " hudSeen=" + [...huds].join("|"));
       if (!rows.some(r => r.n === 11)) fail("C: the list never replayed into wave 11 within the sim cap");
-      if (hudBad) fail("C: HUD showed NIGHT");
+      if (hudBad) fail("C: NIGHT label does not match the time of day");
       if (peak > PG.config.settings.max_living_enemies) fail("C: living peaked at " + peak + " > cap");
       // order
       const order = rows.map(r => r.n).slice(0, 12);

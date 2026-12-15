@@ -10,7 +10,7 @@
     try {
       const HIT = window.__HIT; if (!HIT) throw new Error("__HIT missing");
       let T = performance.now(); const S = H.stage, R = S.renderer, r0 = R.render.bind(R);
-      R.render = () => {};
+      R.render = () => {}; { const N = window.__NIGHT, w0 = N.warm; N.warm = function (...a) { const q = R.render; R.render = r0; try { return w0.apply(N, a); } finally { R.render = q; } }; }
       const frame = () => { T += 1000 / 60; X.Am(T); }, step = n => { for (let k = 0; k < n; k++) frame(); };
       H.setMode("play"); H.choose(0); H.run.mode = "run"; H.startRun(); H.tutorial.skip();
       step(200); H.run.state = "playing";

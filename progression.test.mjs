@@ -15,8 +15,9 @@ const seeded = (seed = 7) => () => (seed = (seed * 1664525 + 1013904223) % 42949
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
 // Tiny world: critters live until `kill(c, t)` says so. Returns every event plus per-wave summaries.
-function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand = seeded(), hearts = () => 3 } = {}) {
+function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand = seeded(), hearts = () => 3, adjust = false } = {}) {
   const { __PG } = load();
+  cfg = clone(cfg || __PG.config); cfg.settings.adjust_enabled = adjust; // the wave-list tests want the plain counts
   const run = __PG.make({ rand, cfg });
   let live = [], t = 0, peak = 0;
   const events = [], waves = [];
@@ -307,7 +308,7 @@ test('mini-boss and boss waves never produce a result', () => {
   assert.equal(clearOf(r.events, 1).result, 'STRUGGLING'); // last heart
 });
 
-test('adjust stays fixed at adjust_start in step 3, whatever the results are', () => {
+test('with the switch off adjust stays at adjust_start, whatever the results are', () => {
   const strong = sim({ seconds: 300, killAfter: 0.5 });
   const weak = sim({ seconds: 300, killAfter: 1, hearts: (t) => 1 });
   for (const r of [strong, weak]) {
@@ -340,4 +341,25 @@ test('reset() clears everything a finished run leaves behind', () => {
   assert.equal(s.idx, -1);
   assert.equal(s.hp, undefined);
   assert.equal(s.phase, 'wait');
+});
+
+// ---- step 4: hidden adjustment
+const play = (over, hearts, killAfter, seconds = 120) => { const { __PG_CONFIG } = load(); const cfg = clone(__PG_CONFIG); Object.assign(cfg.settings, over); return sim({ cfg, hearts, killAfter, seconds, adjust: over.adjust_enabled ?? true }); };
+const walkers = (w) => w.spawns.filter((r) => r === 'walker').length;
+test('spec example: 16 base walkers become 18, 16 and 14', () => { const { __PG } = load(); for (const [a, n] of [[1.1, 18], [1, 16], [.9, 14]]) assert.equal(__PG.walkersPerGroup([16], a)[0], n); assert.deepEqual(clone(__PG.walkersPerGroup([5, 5], 1.1)), [6, 5]); assert.equal(__PG.walkersPerGroup([1], .2)[0], 1); assert.deepEqual(clone(__PG.walkersPerGroup([0], 1.3)), [0]); });
+test('STRONG three times gives 1.30 and it stays there; only walkers grow', () => {
+  const r = play({}, () => 3, .5), adj = r.events.filter((e) => e.type === 'clear' && e.kind === 'combat').map((e) => e.adjust).slice(0, 5); assert.deepEqual(adj, [1.1, 1.2, 1.3, 1.3, 1.3]);
+  const by = (n) => r.waves.find((w) => w.n === n); assert.equal(walkers(by(1)), 8); assert.equal(walkers(by(2)), Math.round(14 * 1.1)); assert.equal(walkers(by(3)), 12); assert.equal(walkers(by(5)), 21); assert.equal(walkers(by(6)), Math.round(12 * 1.3)); assert.equal(walkers(by(7)), Math.round(8 * 1.3));
+  assert.equal(by(3).spawns.filter((x) => x === 'runner').length, 3); assert.equal(by(5).spawns.filter((x) => x === 'splitter').length, 2); assert.equal(by(6).spawns.filter((x) => x === 'shooter').length, 2); assert.equal(by(7).spawns.filter((x) => x === 'giant').length, 1);
+});
+test('STRUGGLING twice gives 0.80 and it stays there', () => { const r = play({}, () => 1, .5), adj = r.events.filter((e) => e.type === 'clear' && e.kind === 'combat').map((e) => e.adjust).slice(0, 4); assert.deepEqual(adj, [.9, .8, .8, .8]); });
+test('struggling puts exactly one heart carrier in the next wave, with an extra walker if it has none', () => {
+  const r = play({}, () => 1, .5), drops = {}; let n = 0; for (const e of r.events) { if (e.type === 'wave') n = e.n; if (e.type === 'spawn' && e.drop) (drops[n] ||= []).push(e.role); }
+  assert.equal(drops[1], undefined); assert.deepEqual(drops[2], ['walker']); assert.deepEqual(drops[3], ['walker']); assert.deepEqual(drops[4], ['walker']); assert.equal(walkers(r.waves.find((w) => w.n === 4)), 1); assert.equal(drops[5], undefined); assert.deepEqual(drops[8], ['health_drop_walker']);
+});
+test('no carrier while a heart is already on the map', () => { const { __PG } = load(); const run = __PG.make({ rand: seeded() }); let live = [], ds = 0; for (let t = 0; t < 40; t += 1 / 30) { live = live.filter((c) => (c.a += 1 / 30) < .5); for (const e of run.step(1 / 30, live.length, 0, __PG.tiers(live), 1, true)) if (e.type === 'spawn') { live.push({ tier: e.tier, a: 0 }); if (e.drop && e.role === 'walker') ds++; } } assert.ok(run.state.adjust < 1); assert.equal(ds, 0); });
+test('switch off: nothing changes', () => { const r = play({ adjust_enabled: false }, () => 1, .5); assert.ok(r.events.filter((e) => e.type === 'clear').every((e) => e.adjust === 1)); assert.ok(r.events.every((e) => !e.drop || e.role === 'health_drop_walker')); assert.equal(walkers(r.waves.find((w) => w.n === 5)), 16); });
+test('two deaths in a row on the same wave start the next run at 0.90, otherwise 1.00', () => {
+  const { __PG } = load(); let kept = []; const store = { get: () => kept, set: (v) => { kept = clone(v); } }, run = __PG.make({ store }), s = run.state, die = (i) => { s.idx = i; run.died(); run.reset(); return s.adjust; };
+  assert.equal(die(3), 1); assert.equal(die(3), .9); assert.equal(die(5), 1); assert.equal(die(5), .9); assert.equal(__PG.make({ store }).state.adjust, .9);
 });

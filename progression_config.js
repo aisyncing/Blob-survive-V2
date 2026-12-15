@@ -12,11 +12,12 @@ var __PG_CONFIG = {
     player_max_hearts: 3,
     wave_time_limit: 25,      // seconds; enforced from step 2
     fast_clear_time: 15,      // seconds; used from step 4
-    adjust_enabled: false,    // step 4 on/off switch for the hidden adjustment; off = adjust stays at adjust_start
+    adjust_enabled: true,     // on/off switch for the hidden adjustment; off = adjust stays at adjust_start and no extra health drop
     adjust_start: 1.0,        // used from step 4
     adjust_step: 0.10,        // used from step 4
     adjust_min: 0.80,         // used from step 4
     adjust_max: 1.30,         // used from step 4
+    adjust_after_deaths: 0.90, // start value after dying on the same wave of the same level in the last two runs
     max_living_enemies: 40,
     min_spawn_distance: 6,    // world units (the game's tiles)
     spawn_warning_time: 0.8,  // seconds of warning before a new enemy can hurt
@@ -36,10 +37,10 @@ var __PG_CONFIG = {
     giant: "big",                // placeholder: same body as the splitter
     boss: "big",                 // placeholder: same body as the splitter
     weapon_drop_walker: "mid",   // drop behaviour comes in a later step; plain walker for now
-    health_drop_walker: "mid",
+    health_drop_walker: "mid",   // drops a heart when killed
     treasure: null,              // not built; skipped
   },
-  placeholders: ["shooter", "giant", "boss", "weapon_drop_walker", "health_drop_walker", "treasure"],
+  placeholders: ["shooter", "giant", "boss", "weapon_drop_walker", "treasure"],
 
   // spec role table, kept as the target values. Not applied yet: the game's own furry stats are used until the
   // roles are tuned (speed is a fraction of the player's speed; health is basic-gun shots).

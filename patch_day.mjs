@@ -19,7 +19,7 @@ rep('__NIGHT.init(e,__hemi,A,__NLOOK,', '__DAY.init(__NIGHT,{Col:It,torch:__TORC
 rep('at.rotation.x=-Math.PI/2,at.position.y=.01,at.receiveShadow=!0,Y.add(at);let wt=lt("#6a4a2c")', 'at.rotation.x=-Math.PI/2,at.position.y=.01,at.receiveShadow=!0,Y.add(at),__NIGHT.ground=at.material;let wt=lt("#6a4a2c")', 'ground glow');
 // runs start in the morning; game over keeps the light it ended in; menus go back to the studio light
 rep('__HIT.reset(),__NIGHT.reset(),__TORCH.reset(),__NIGHT.rearm(24),', '__HIT.reset(),__NIGHT.reset(),__TORCH.reset(),ce.mode==="run"&&globalThis.__PGon&&__PG_CONFIG.day.enabled?__DAY.start():__DAY.reset(),__NIGHT.rearm(24),', 'run');
-rep('function Nw(){__HIT.reset(),__NIGHT.reset(),__TORCH.reset(),', 'function Nw(){__HIT.reset(),__DAY.state.phase||(__NIGHT.reset(),__TORCH.reset()),', 'over');
+rep('function Nw(){qA.died?.(),__HIT.reset(),__NIGHT.reset(),__TORCH.reset(),', 'function Nw(){qA.died?.(),__HIT.reset(),__DAY.state.phase||(__NIGHT.reset(),__TORCH.reset()),', 'over');
 rep('function _A(i){__HIT.reset(),__NIGHT.reset(),', 'function _A(i){__HIT.reset(),__DAY.reset(),__NIGHT.reset(),', 'menu');
 rep('${__WD.isNight(y)?" \\xB7 NIGHT":""}', '${globalThis.__PGon?(__PG_CONFIG.day.enabled&&__DAY.phaseOf(y)==="night"?" \\xB7 NIGHT":""):__WD.isNight(y)?" \\xB7 NIGHT":""}', 'hud');
 fs.writeFileSync(outp, s); console.log('ok', s.length);

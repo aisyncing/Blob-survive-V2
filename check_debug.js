@@ -51,16 +51,16 @@
         if (!hitDone && PG && H.spawner.wave.n === 1 && H.critters.some(c => c.state === "chase")) { hitDone = true; H.health.hit(1); }
       }
       L("waves logged=" + logs.length + " frames=" + k);
-      for (const key of ["WAVE", "night 1", "adjust 1.00", "alive", "hearts", "timer:", "last:", "hitches"]) if (!el().textContent.includes(key)) fail("overlay text is missing '" + key + "': " + JSON.stringify(el().textContent));
+      for (const key of ["WAVE", "night 1", "adjust " + window.__hero.director.state.adjust.toFixed(2), "alive", "hearts", "timer:", "last:", "hitches"]) if (!el().textContent.includes(key)) fail("overlay text is missing '" + key + "': " + JSON.stringify(el().textContent));
       if (!seen.intro) fail("never saw the intro timer text");
       // 'spawning' only shows while the 40-enemy cap is holding spawns back; a normal wave spawns everything in one frame
       if (!seen.limit) fail("never saw a 'limit in' countdown after the last spawn");
       if (!seen.rest) fail("never saw the rest timer text");
       if (!seen.last) fail("never saw a last result");
-      if (!/\(off, fixed\)/.test(el().textContent)) fail("adjust should read (off, fixed) in step 3");
+      if (/\(off, fixed\)/.test(el().textContent)) fail("the adjustment is on, the overlay says off");
       // C: one console line per finished wave, with the spec's fields
       if (logs.length < 5) fail("only " + logs.length + " wave lines logged");
-      const re = /^\[progression\] wave=(\d+) night=1 alive=(\d+) timer=\S+ last_result=(\S+) adjust=1\.00 hearts_lost=(\d+) clear_time=([\d.]+) timed_out=(true|false)$/;
+      const re = /^\[progression\] wave=(\d+) night=1 alive=(\d+) timer=\S+ last_result=(\S+) adjust=(?:0\.[89]0|1\.[0-3]0) hearts_lost=(\d+) clear_time=([\d.]+) timed_out=(true|false)$/;
       logs.forEach((s, i) => { const m = re.exec(s); if (!m) fail("bad log line: " + s); else if (+m[1] !== i) fail("log line " + i + " is for wave " + m[1]); });
       const w1 = logs.find(s => s.includes("wave=1 ")); L("w1 line: " + w1);
       if (w1 && !/hearts_lost=1 /.test(w1)) fail("wave 1 line should show hearts_lost=1 (a hit was forced): " + w1);

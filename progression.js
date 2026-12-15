@@ -28,9 +28,18 @@ var __PG = (() => {
     return "STEADY";
   }
 
-  function make({ rand = Math.random, cfg = config } = {}) {
+  // Split a wave's adjusted walker total over its groups (wave 3 and 6 have two), keeping the exact total.
+  // final = max(1, round(base * night multiplier * adjust)); groups keep their share of the base count.
+  function walkersPerGroup(bases, mult) {
+    const base = bases.reduce((a, b) => a + b, 0); if (!base) return bases.slice();
+    const total = Math.max(1, Math.round(+(base * mult).toFixed(6))); let cum = 0, done = 0;
+    return bases.map((b) => { cum += b; const upTo = Math.round(total * cum / base), n = upTo - done; done = upTo; return n; });
+  }
+
+  // store = {get(), set(list)}: where the last deaths are kept between runs (the game uses localStorage, tests use memory)
+  function make({ rand = Math.random, cfg = config, store = null } = {}) {
     const S = cfg.settings;
-    const st = { wave: 0, idx: -1, level: 1, night: 1, adjust: S.adjust_start, last: null, phase: "wait", t: S.first_wave_delay, surge: false, surgeT: 0, cur: null };
+    const st = { wave: 0, idx: -1, level: 1, night: 1, adjust: S.adjust_start, last: null, healNext: false, phase: "wait", t: S.first_wave_delay, surge: false, surgeT: 0, cur: null };
     const tierOf = (role) => cfg.role_tier[role];
     const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     const expand = (enemies) => {
@@ -40,25 +49,45 @@ var __PG = (() => {
     };
     const mkGroup = (g, released) => ({ g, released, list: released ? expand(g.enemies) : null, pos: 0, header: false });
 
+    let deaths = []; try { deaths = (store && store.get()) || []; } catch (e) {}
+    const startAdjust = () => S.adjust_enabled && deaths.length === 2 && deaths[0] === deaths[1] ? S.adjust_after_deaths : S.adjust_start;
+    st.adjust = startAdjust();
+    // the groups as they will really spawn: only plain walkers are scaled
+    const scaled = (groups) => {
+      const mult = S.adjust_enabled ? st.adjust : 1, w = walkersPerGroup(groups.map((g) => g.enemies.walker || 0), mult);
+      return groups.map((g, i) => (g.enemies.walker ? { ...g, enemies: { ...g.enemies, walker: w[i] } } : g));
+    };
+
     function startWave(out) {
       st.idx = st.idx < 0 ? 0 : st.idx;
       const def = cfg.waves[st.idx];
       st.wave = st.idx === 0 ? 0 : st.wave + 1;
-      const groups = def.groups.map((g) => mkGroup(g, !(g.delay > 0)));
+      const plan = scaled(def.groups);
+      let heal = st.healNext && plan.length > 0;
+      if (heal) { // one plain walker carries a heart; a wave without any gets one extra walker for it
+        st.healNext = false;
+        if (!plan.some((g) => g.enemies.walker)) plan[0] = { ...plan[0], enemies: { ...plan[0].enemies, walker: 1 } };
+      }
+      const groups = plan.map((g) => mkGroup(g, !(g.delay > 0)));
       let total = 0;
-      for (const g of def.groups) for (const [role, n] of Object.entries(g.enemies)) if (tierOf(role)) total += n;
-      st.cur = { def, n: st.wave, t: 0, groups, keySpawned: false, repeatT: def.repeat ? def.repeat.every : 0, hp0: st.hp, prevHp: st.hp, lost: 0 };
+      for (const g of plan) for (const [role, n] of Object.entries(g.enemies)) if (tierOf(role)) total += n;
+      st.cur = { def, heal, n: st.wave, t: 0, groups, keySpawned: false, repeatT: def.repeat ? def.repeat.every : 0, hp0: st.hp, prevHp: st.hp, lost: 0 };
       st.phase = "fight";
       out.push({ type: "wave", n: st.wave, total, night: false, kind: def.kind, label: def.label, idx: st.idx, level: st.level });
     }
 
-    function endWave(out, timedOut) {
+    function endWave(out, timedOut, healthOnMap) {
       const c = st.cur;
       const clearTime = c.spawnedAt === undefined ? c.t : c.t - c.spawnedAt;
       const heartsAtEnd = st.hp === undefined ? 0 : st.hp;
       let result = null;
       if (c.def.kind === "combat") { // rest, mini-boss and boss waves never count
         result = classify({ heartsLost: c.lost, heartsAtEnd, timedOut: !!timedOut, clearTime }, S);
+        if (S.adjust_enabled) {
+          const d = result === "STRONG" ? S.adjust_step : result === "STRUGGLING" ? -S.adjust_step : 0;
+          st.adjust = Math.min(S.adjust_max, Math.max(S.adjust_min, Math.round((st.adjust + d) * 100) / 100));
+          if (result === "STRUGGLING" && !healthOnMap) st.healNext = true;
+        }
         st.last = { n: c.n, result, heartsLost: c.lost, heartsAtEnd, clearTime, timedOut: !!timedOut };
       }
       out.push({ heartsLost: c.lost, heartsAtEnd, result, adjust: st.adjust, type: "clear", n: c.n, night: false, kind: c.def.kind, bonus: c.def.kind === "combat" || c.def.kind === "miniboss" || c.def.kind === "boss", timedOut: !!timedOut, clearTime: c.spawnedAt === undefined ? c.t : c.t - c.spawnedAt });
@@ -72,10 +101,13 @@ var __PG = (() => {
     return {
       state: st,
       config: cfg,
-      reset() { st.wave = 0; st.idx = -1; st.level = 1; st.night = 1; st.adjust = S.adjust_start; st.last = null; st.hp = undefined; st.phase = "wait"; st.t = S.first_wave_delay; st.surge = false; st.surgeT = 0; st.cur = null; },
+      reset() { st.wave = 0; st.idx = -1; st.level = 1; st.night = 1; st.adjust = startAdjust(); st.last = null; st.healNext = false; st.hp = undefined; st.phase = "wait"; st.t = S.first_wave_delay; st.surge = false; st.surgeT = 0; st.cur = null; },
+      // the hero died: remember where. Two deaths in a row on the same wave of the same level make the next run start a little easier.
+      died() { deaths = deaths.concat(st.level + ":" + st.idx).slice(-2); try { store && store.set(deaths); } catch (e) {} },
       setSurge(on) { st.surge = on; st.surgeT = 0.2; },
       // dt seconds; liveCount = living critters; liveThreat unused here (kept for the old signature); live = tiers(...) counts
-      step(dt, liveCount, liveThreat, live, hearts) {
+      // healthOnMap = a heart is already lying around
+      step(dt, liveCount, liveThreat, live, hearts, healthOnMap) {
         const out = [];
         if (hearts !== undefined) {
           if (st.cur) { if (hearts < st.cur.prevHp) st.cur.lost += st.cur.prevHp - hearts; st.cur.prevHp = hearts; }
@@ -102,14 +134,17 @@ var __PG = (() => {
         for (const gr of c.groups) if (!gr.released && c.t >= (gr.g.delay || 0)) { gr.released = true; gr.list = expand(gr.g.enemies); }
         if (def.repeat && c.keySpawned) {
           c.repeatT -= dt;
-          if (c.repeatT <= 0) { c.repeatT += def.repeat.every; c.groups.push(mkGroup(def.repeat, true)); }
+          if (c.repeatT <= 0) { c.repeatT += def.repeat.every; c.groups.push(mkGroup(scaled([def.repeat])[0], true)); }
         }
         for (const gr of c.groups) {
           if (!gr.released) continue;
           while (gr.pos < gr.list.length && room() > 0) {
             if (!gr.header) { out.push({ type: "formation", shape: cfg.formation_pattern[gr.g.formation] || "zones", total: gr.list.length, flip: !!gr.g.flip }); gr.header = true; }
             const role = gr.list[gr.pos++];
-            out.push({ type: "spawn", tier: tierOf(role), role }); emitted++; spawnedNow++;
+            const ev = { type: "spawn", tier: tierOf(role), role };
+            if (role === "health_drop_walker") ev.drop = "health";
+            else if (c.heal && role === "walker") { ev.drop = "health"; c.heal = false; }
+            out.push(ev); emitted++; spawnedNow++;
             if (def.ends.role === role) c.keySpawned = true;
           }
           if (gr.pos < gr.list.length) break; // later groups wait for room
@@ -123,11 +158,11 @@ var __PG = (() => {
         else if (spawnedNow === 0 && c.keySpawned && e.type === "key_dead") done = !!live && live[tierOf(e.role)] === 0;
         let timedOut = false;
         if (!done && def.time_limit && c.spawnedAt !== undefined && c.t - c.spawnedAt >= S.wave_time_limit) { done = true; timedOut = true; }
-        if (done) endWave(out, timedOut);
+        if (done) endWave(out, timedOut, healthOnMap);
         return out;
       },
     };
   }
 
-  return { config, make, apply, tiers, classify };
+  return { config, make, apply, tiers, classify, walkersPerGroup };
 })();

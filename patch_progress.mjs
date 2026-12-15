@@ -20,16 +20,23 @@ rep('var BP=new Se(.22,12,8)', cfg + '\n' + mod + '\nwindow.__PG=__PG;\n' + dbg 
 
 // 2) the runner replaces the director; engine numbers and old ramps are applied once, at construction
 rep('qA=__WD.make({pace:Hu})',
-    'qA=(__PG.apply(Ue,__WD),' + (RELEASE ? '' : '__PGDBG.init(()=>({st:qA.state,cfg:__PG.config,live:ri.reduce((m,D)=>m+(D.state==="dead"?0:1),0),hp:Qi.state.hp,max:Qi.state.max})),') + '__PG.config.use_level_waves?__PG.make({}):__WD.make({pace:Hu}))', 'director');
+    'qA=(__PG.apply(Ue,__WD),' + (RELEASE ? '' : '__PGDBG.init(()=>({st:qA.state,cfg:__PG.config,live:ri.reduce((m,D)=>m+(D.state==="dead"?0:1),0),hp:Qi.state.hp,max:Qi.state.max})),') + '__PG.config.use_level_waves?__PG.make({store:{get:()=>JSON.parse(localStorage.getItem("blobshooter.deaths")||"[]"),set:v=>localStorage.setItem("blobshooter.deaths",JSON.stringify(v))}}):__WD.make({pace:Hu}))', 'director');
 // 3) hearts from the config
 rep('var Qi=zu(),Ii=Ou(),', 'var Qi=zu({max:__PG.config.settings.player_max_hearts}),Ii=Ou(),', 'hearts');
 // 4) the runner needs living critters by tier (for "giant dies" / "boss dies")
-rep('for(let m of qA.step(i,C,__L))', 'for(let m of qA.step(i,C,__L,__PG.tiers(ri),Qi.state.hp))', 'step');
+rep('for(let m of qA.step(i,C,__L))', 'for(let m of qA.step(i,C,__L,__PG.tiers(ri),Qi.state.hp,wo.list.length>0))', 'step');
+// hidden adjustment: hearts dropped by marked furries, deaths remembered
+rep('reset(){e.length=0}}}var SP=', 'put(A,a){let s={id:n++,kind:"heart",x:A,y:a,age:0};return e.push(s),s},reset(){e.length=0}}}var SP=', 'heart put');
+rep('i===Ui&&(Ui=null,Ci.onEnemyDead());let A=Ul[i.tier]', 'i===Ui&&(Ui=null,Ci.onEnemyDead());i.__heart&&ce.mode==="run"&&ce.state==="playing"&&(i.__heart=!1,wo.put(i.x,i.y));let A=Ul[i.tier]', 'heart drop');
+rep('function Nw(){__HIT.reset(),', 'function Nw(){qA.died?.(),__HIT.reset(),', 'death');
+// shadow shaders of the furries are built during the load step on every screen size (it was skipped below 900 px and on touch: first-hit stutter)
+rep('if (torch.castShadow) { torch.shadow.needsUpdate = true; O.renderer.render', '{ if (torch.castShadow) torch.shadow.needsUpdate = true; O.renderer.render', 'warm shadows');
+rep('c.rig.visible=!0;c.shadow.visible=!0;a.push', 'c.rig.visible=!0;c.shadow.visible=!0;c.body.frustumCulled=!1;a.push', 'warm in view');
 RELEASE || rep('__wlEvent(m),i1(m)', '__wlEvent(m),__PGDBG.event(m),i1(m)', 'debug events');
 
 // 5) event handling: formation layout, wave label, no clear bonus for intro/rest, no camp spawns in the new system
 rep('else if(i.type==="spawn")for(let t of zA.spawn(i.tier,ot,{camp:JA.active?Ue.camp.spawn:null}))KA(t);',
-    'else if(i.type==="formation")zA.reform(i.shape,i.total,ot,i.flip);else if(i.type==="spawn")for(let t of zA.spawn(i.tier,ot,{camp:JA.active&&!globalThis.__PGon?Ue.camp.spawn:null}))KA(t);', 'i1 events');
+    'else if(i.type==="formation")zA.reform(i.shape,i.total,ot,i.flip);else if(i.type==="spawn")for(let t of zA.spawn(i.tier,ot,{camp:JA.active&&!globalThis.__PGon?Ue.camp.spawn:null}))t.__heart=i.drop==="health",KA(t);', 'i1 events');
 rep('BA.banner(i.night?"Night "+i.n/5:"Wave "+i.n,Jl)', 'BA.banner(i.label||(i.night?"Night "+i.n/5:"Wave "+i.n),Jl)', 'banner');
 rep('let t=jA.waveBonus*i.n;Ii.state.points+=t;let e="+"+t+" bonus";',
     'let t=i.bonus===!1?0:jA.waveBonus*i.n;Ii.state.points+=t;let e=t?"+"+t+" bonus":"";', 'bonus');
