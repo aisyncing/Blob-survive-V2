@@ -26,6 +26,7 @@ var __PGDBG = (() => {
     const st = g.st, S = g.cfg.settings, c = st.cur, def = c && c.def;
     const L = [];
     L.push("WAVE " + st.wave + (def ? "  " + def.kind + (c.def.label ? " (" + def.label + ")" : "") : "") + "   list " + (st.idx + 1) + "/" + g.cfg.waves.length + "   level " + st.level);
+    L.push("time of day: " + (typeof __DAY !== "undefined" ? (__DAY.state.phase || "-") + (__DAY.state.p < 1 ? " (changing " + Math.round(__DAY.state.p * 100) + "%)" : "") : "-"));
     L.push("night " + st.night + "   adjust " + st.adjust.toFixed(2) + (S.adjust_enabled ? "" : " (off, fixed)"));
     L.push("alive " + g.live + " / " + S.max_living_enemies + "   hearts " + g.hp + " / " + g.max + (c ? "   lost " + c.lost : ""));
     L.push("timer: " + timerText(st, S));

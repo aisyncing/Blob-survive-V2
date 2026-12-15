@@ -94,6 +94,13 @@ var __PG_CONFIG = {
       ends: { type: "key_dead", role: "boss" }, time_limit: false, teaches: "Use everything" },
   ],
 
+  // time of day: visuals only. Waves 1-3 morning, 4-6 afternoon, 7-9 evening, 10-12 night, then morning again. The wave counter keeps
+  // counting through the replays of the list. blend_seconds = how long the change INTO that phase takes.
+  day: {
+    enabled: true, waves_per_phase: 3, order: ["morning", "afternoon", "evening", "night"],
+    blend_seconds: { morning: 10, afternoon: 12, evening: 12, night: 10 },
+  },
+
   // spec section 7, harder nights. Used from step 5. n = night - 1.
   nights: {
     count_per_night: 0.20,       // walker count multiplier = 1 + 0.20 * n
