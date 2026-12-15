@@ -136,6 +136,7 @@
       L("metrics=" + JSON.stringify(metrics)); L("patterns=" + metrics.map(m => m.wave + "." + m.g + ":" + m.pattern).join(" "));
     } catch (e) { out.ex = String(e.stack || e); fail("exception"); }
     out.ex = (out.ex || "") + " | " + out.log.join(" ; ");
+    window.requestAnimationFrame = () => 0;
     const pre = document.createElement("pre"); pre.id = "probe"; pre.textContent = JSON.stringify(out); document.body.appendChild(pre);
   }, 1500);
 })();

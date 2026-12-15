@@ -10,6 +10,7 @@ var __PG_CONFIG = {
   // spec section 3
   settings: {
     player_max_hearts: 3,
+    hit_damage: { small: 0.25, mid: 0.375, big: 1 }, // hearts lost per hit, by furry size (12 / 8 / 3 hits from full health)
     wave_time_limit: 25,      // seconds; enforced from step 2
     fast_clear_time: 15,      // seconds; used from step 4
     adjust_enabled: true,     // on/off switch for the hidden adjustment; off = adjust stays at adjust_start and no extra health drop
