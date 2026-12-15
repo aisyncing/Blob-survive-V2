@@ -49,13 +49,13 @@ rep('m.hot&&(globalThis.__waveLog?.at(-1)?.n??0)>3)for(let D of zA.hot(', 'm.hot
 // 8) health bar: no heart+number badge (#hpNum). The game's own hp text code ignores a missing element.
 { const re = /<b id="hpNum"><svg[^>]*><path[^>]*\/><\/svg><span>\d+<\/span><\/b>/g, n = (s.match(re) || []).length; if (n !== 1) throw new Error('hpNum badge: expected 1 match, found ' + n); s = s.replace(re, ''); }
 
-// 9) default play camera: 9-11 hero heights away (hero is 1.81 tall with the hat: 19.5 = 10.8x), 48 deg down, 40 deg FOV.
+// 9) default play camera: 34.5 units away (picked by the user from a screenshot; about 19x the 1.81-unit hero), 48 deg down, 40 deg FOV.
 // The hero-select screen keeps its own framing and 34 deg FOV. Scroll / +- zoom and the Camera sliders still work from here.
-const CAM = { dist: 19.5, tilt: 48, fov: 40, menuFov: 34 };
+const CAM = { dist: 34.5, tilt: 48, fov: 40, menuFov: 34 };
 rep('min:9,max:56,step:.5,def:24}', 'min:9,max:56,step:.5,def:' + CAM.dist + '}', 'cam dist');
 rep('min:35,max:80,step:1,def:58}', 'min:35,max:80,step:1,def:' + CAM.tilt + '}', 'cam tilt');
 rep('update(a,s,o){let f=i.camera;if(s==="compare"){', 'update(a,s,o){let f=i.camera,fv=s==="compare"?' + CAM.menuFov + ':' + CAM.fov + ';f.fov!==fv&&(f.fov=fv,f.updateProjectionMatrix());if(s==="compare"){', 'cam fov');
 // zoom/tilt saved by older builds would hide the new default: drop them once, later changes are kept
-rep('for(let i of pA)Ti[i.key]=i.def;try{', 'for(let i of pA)Ti[i.key]=i.def;try{if(localStorage.getItem("blobshooter.cam")!=="3"){let i=JSON.parse(localStorage.getItem(jh)||"{}");delete i["cam.dist"];delete i["cam.tilt"];localStorage.setItem(jh,JSON.stringify(i));localStorage.setItem("blobshooter.cam","3")}}catch{}try{', 'cam saved');
+rep('for(let i of pA)Ti[i.key]=i.def;try{', 'for(let i of pA)Ti[i.key]=i.def;try{if(localStorage.getItem("blobshooter.cam")!=="4"){let i=JSON.parse(localStorage.getItem(jh)||"{}");delete i["cam.dist"];delete i["cam.tilt"];localStorage.setItem(jh,JSON.stringify(i));localStorage.setItem("blobshooter.cam","4")}}catch{}try{', 'cam saved');
 
 fs.writeFileSync(outp, s); console.log('ok', s.length);
