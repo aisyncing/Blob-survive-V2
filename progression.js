@@ -72,7 +72,7 @@ var __PG = (() => {
     return {
       state: st,
       config: cfg,
-      reset() { st.wave = 0; st.idx = -1; st.level = 1; st.phase = "wait"; st.t = S.first_wave_delay; st.surge = false; st.surgeT = 0; st.cur = null; },
+      reset() { st.wave = 0; st.idx = -1; st.level = 1; st.night = 1; st.adjust = S.adjust_start; st.last = null; st.hp = undefined; st.phase = "wait"; st.t = S.first_wave_delay; st.surge = false; st.surgeT = 0; st.cur = null; },
       setSurge(on) { st.surge = on; st.surgeT = 0.2; },
       // dt seconds; liveCount = living critters; liveThreat unused here (kept for the old signature); live = tiers(...) counts
       step(dt, liveCount, liveThreat, live, hearts) {

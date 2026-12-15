@@ -325,3 +325,19 @@ test('state exposes what the debug overlay needs', () => {
   for (const k of ['wave', 'idx', 'level', 'night', 'adjust', 'last', 'phase', 'cur']) assert.ok(k in s, k);
   assert.equal(s.night, 1);
 });
+
+test('reset() clears everything a finished run leaves behind', () => {
+  const { __PG } = load();
+  const run = __PG.make({ rand: seeded() });
+  const s = run.state;
+  s.last = { result: 'STRONG' }; s.night = 3; s.adjust = 1.2; s.level = 2; s.wave = 7; s.idx = 4; s.hp = 1;
+  run.reset();
+  assert.equal(s.last, null);
+  assert.equal(s.night, 1);
+  assert.equal(s.adjust, 1.0);
+  assert.equal(s.level, 1);
+  assert.equal(s.wave, 0);
+  assert.equal(s.idx, -1);
+  assert.equal(s.hp, undefined);
+  assert.equal(s.phase, 'wait');
+});

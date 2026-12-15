@@ -46,4 +46,7 @@ rep('j=G!=="big"&&e()<Ju(r.n)', 'j=G!=="big"&&!globalThis.__PGon&&e()<Ju(r.n)', 
 rep('this.tier!=="mid"||(globalThis.__waveLog', 'this.tier!=="mid"||globalThis.__PGon||(globalThis.__waveLog', 'walker shed');
 rep('m.hot&&(globalThis.__waveLog?.at(-1)?.n??0)>3)for(let D of zA.hot(', 'm.hot&&!globalThis.__PGon&&(globalThis.__waveLog?.at(-1)?.n??0)>3)for(let D of zA.hot(', 'hot minis');
 
+// 8) health bar: no heart+number badge (#hpNum). The game's own hp text code ignores a missing element.
+{ const re = /<b id="hpNum"><svg[^>]*><path[^>]*\/><\/svg><span>\d+<\/span><\/b>/g, n = (s.match(re) || []).length; if (n !== 1) throw new Error('hpNum badge: expected 1 match, found ' + n); s = s.replace(re, ''); }
+
 fs.writeFileSync(outp, s); console.log('ok', s.length);
