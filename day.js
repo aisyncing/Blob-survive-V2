@@ -36,7 +36,13 @@ var __DAY = (() => {
     else if (e.type === "wave" && phaseOf(e.n) !== S.phase) go(phaseOf(e.n), C.blend_seconds[phaseOf(e.n)]);
   }
   const get = () => S.cur && { sunI: S.cur.num[0], skyI: S.cur.num[1], rim: S.cur.num[2], fill: S.cur.num[3], spot: S.cur.num[4], exposure: S.cur.num[5], near: S.cur.num[6], far: S.cur.num[7], at: S.cur.num.slice(8), sun: S.cur.col[0], sky: S.cur.col[1], ground: S.cur.col[2], tint: S.cur.col[3], bg: S.cur.col[4], fog: S.cur.col[5] };
+  // test panel only: hold any moment of the day. x = 0 morning, 1 afternoon, 2 evening, 3 night, 4 = morning again
+  function scrub(x) {
+    const i = Math.min(3, Math.floor(x)), f = x - i, a = order[i], b = order[(i + 1) % 4], k = f * f * (3 - 2 * f), L = clone(look[a === "night" ? b : a]);
+    if (a !== "night" && b !== "night") { L.num = L.num.map((v, j) => v + (look[b].num[j] - v) * k); L.col.forEach((c, j) => c.lerp(look[b].col[j], k)); }
+    S.cur = L; S.p = 1; S.phase = f < .5 ? a : b; N.t = N.target = b === "night" ? f : a === "night" ? 1 - f : 0;
+  }
   const reset = () => { S.phase = ""; S.cur = null; S.p = 1; }; // menus: the plain studio light
   const start = () => { reset(); go(phaseOf(1), 0); };
-  return { init, go, update, event, get, reset, start, phaseOf, state: S, LOOKS };
+  return { init, scrub, go, update, event, get, reset, start, phaseOf, state: S, LOOKS };
 })();
