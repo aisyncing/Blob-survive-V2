@@ -7,8 +7,8 @@ var __PG = (() => {
 
   // Count living critters by tier. Same "alive" test as the game's own live count (everything not dead, warning included).
   const tiers = (list) => {
-    const t = { small: 0, mid: 0, big: 0 };
-    for (const c of list) if (c.state !== "dead" && t[c.tier] !== undefined) t[c.tier]++;
+    const t = { small: 0, mid: 0, big: 0, key: 0 }; // key = the mini-boss or boss itself
+    for (const c of list) if (c.state !== "dead") { if (t[c.tier] !== undefined) t[c.tier]++; if (c.__key) t.key++; }
     return t;
   };
 
@@ -73,7 +73,7 @@ var __PG = (() => {
       for (const g of plan) for (const [role, n] of Object.entries(g.enemies)) if (tierOf(role)) total += n;
       st.cur = { def, heal, n: st.wave, t: 0, groups, keySpawned: false, repeatT: def.repeat ? def.repeat.every : 0, hp0: st.hp, prevHp: st.hp, lost: 0 };
       st.phase = "fight";
-      out.push({ type: "wave", n: st.wave, total, night: false, kind: def.kind, label: def.label, idx: st.idx, level: st.level });
+      out.push({ type: "wave", n: st.wave, total, night: false, kind: def.kind, label: def.kind === "combat" ? "Wave " + st.wave : def.label, idx: st.idx, level: st.level });
     }
 
     function endWave(out, timedOut, healthOnMap) {
@@ -145,7 +145,7 @@ var __PG = (() => {
             if (role === "health_drop_walker") ev.drop = "health";
             else if (c.heal && role === "walker") { ev.drop = "health"; c.heal = false; }
             out.push(ev); emitted++; spawnedNow++;
-            if (def.ends.role === role) c.keySpawned = true;
+            if (def.ends.role === role) { c.keySpawned = true; ev.key = true; }
           }
           if (gr.pos < gr.list.length) break; // later groups wait for room
         }
@@ -155,7 +155,7 @@ var __PG = (() => {
         let done = false;
         if (e.type === "timer") done = c.t >= e.seconds;
         else if (spawnedNow === 0 && allSpawned && e.type === "alive_at_most") done = liveCount <= e.n;
-        else if (spawnedNow === 0 && c.keySpawned && e.type === "key_dead") done = !!live && live[tierOf(e.role)] === 0;
+        else if (spawnedNow === 0 && c.keySpawned && e.type === "key_dead") done = !!live && (live.key === undefined ? live[tierOf(e.role)] : live.key) === 0;
         let timedOut = false;
         if (!done && def.time_limit && c.spawnedAt !== undefined && c.t - c.spawnedAt >= S.wave_time_limit) { done = true; timedOut = true; }
         if (done) endWave(out, timedOut, healthOnMap);

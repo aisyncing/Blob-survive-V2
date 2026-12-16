@@ -28,7 +28,7 @@ function sim({ cfg, seconds = 900, dt = 1 / 30, killAfter = 1, kill = null, rand
     const tiers = __PG.tiers(live);
     for (const e of run.step(dt, live.length, 0, tiers, hearts(t))) {
       e.t = t; events.push(e);
-      if (e.type === 'spawn') live.push({ tier: e.tier, role: e.role, age: 0, born: t });
+      if (e.type === 'spawn') live.push({ tier: e.tier, role: e.role, age: 0, born: t, __key: !!e.key });
       if (e.type === 'wave') waves.push({ n: e.n, kind: e.kind, start: t, spawns: [], formations: [], end: null });
       const w = waves[waves.length - 1];
       if (e.type === 'spawn' && w) w.spawns.push(e.role);
@@ -362,4 +362,20 @@ test('switch off: nothing changes', () => { const r = play({ adjust_enabled: fal
 test('two deaths in a row on the same wave start the next run at 0.90, otherwise 1.00', () => {
   const { __PG } = load(); let kept = []; const store = { get: () => kept, set: (v) => { kept = clone(v); } }, run = __PG.make({ store }), s = run.state, die = (i) => { s.idx = i; run.died(); run.reset(); return s.adjust; };
   assert.equal(die(3), 1); assert.equal(die(3), .9); assert.equal(die(5), 1); assert.equal(die(5), .9); assert.equal(__PG.make({ store }).state.adjust, .9);
+});
+
+// ---- v39 fixes ----
+test('a leftover big furry does not keep the mini-boss wave open', () => {
+  const { __PG } = load(); const r = __PG.make({ rand: seeded() }); r.state.idx = 7; r.state.wave = 6;
+  const list = [{ tier: 'big', state: 'chase' }]; let ended = 0;
+  for (let t = 0; t < 60 && !ended; t += 1 / 30) {
+    for (const e of r.step(1 / 30, list.filter((c) => c.state !== 'dead').length, 0, __PG.tiers(list), 3)) { if (e.type === 'spawn') list.push({ tier: e.tier, state: 'chase', __key: !!e.key }); if (e.type === 'clear') ended = t; }
+    if (t > 5) for (const c of list) if (c.__key) c.state = 'dead';
+  }
+  assert.ok(ended > 5 && ended < 6, 'ended at ' + ended); assert.equal(list[0].state, 'chase');
+});
+test('the banner number follows the wave counter when the list replays', () => {
+  const { __PG } = load(); const r = __PG.make({ rand: seeded() }); r.state.idx = 1; r.state.wave = 9; let ev;
+  for (let t = 0; t < 5 && !ev; t += 1 / 30) ev = r.step(1 / 30, 0, 0, __PG.tiers([]), 3).find((e) => e.type === 'wave');
+  assert.equal(ev.n, 10); assert.equal(ev.label, 'Wave 10');
 });
