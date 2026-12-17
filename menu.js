@@ -217,6 +217,7 @@ body.mode-compare #top,body.mode-compare #panelBtn,body.mode-compare #bPlayNow,b
 
   function show(on) {
     if (on && !root) { build(); buildUI(); }
+    setTimeout(() => document.documentElement.classList.add("ready"), 60);
     if (!root || on === M.on) { if (on) night(); return; }
     M.on = on; root.visible = on; const c = H.camera, f = H.scene.fog;
     if (on) { fog0 = { near: f.near, far: f.far, fov: c.fov }; night(); t = 0; next = 0; look = -1; aim = YAW; H.heroes.forEach(running); for (const q of foes) spawn(q, 0); go("main"); const b = H.best(); $(".best").innerHTML = b > 0 ? `Best score<b>${b.toLocaleString("en-US")}</b>` : ""; }

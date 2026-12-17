@@ -28,4 +28,6 @@ rep('let t=e0(i,{overlayUp:Bs()', 'if(Ne==="compare"&&!Bs()){__MENU.pad(i,ve.pad
 // the game opens on the start screen; the controller window is behind Options now
 rep('<div id="focus"><div class="setup panel">\n  <header class="band"><h1>Blob Shooter</h1>', '<div id="focus" class="off"><div class="setup panel">\n  <header class="band"><h1>Controller</h1>', 'controller window');
 rep('<button id="bStart" class="primary big">Start game</button>', '<button id="bStart" class="primary big">Done</button>', 'done');
+// cover the page until the start screen has drawn (the old v24 screen used to show while loading)
+rep('<title>Blob Shooter</title>', '<title>Blob Shooter</title><style>html:not(.ready) body::after{content:"";position:fixed;inset:0;z-index:2147483647;background:#0b1015}</style>', 'boot cover');
 fs.writeFileSync(outp, s); console.log('ok', s.length);

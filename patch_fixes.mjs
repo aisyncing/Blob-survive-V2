@@ -23,5 +23,9 @@ rep('(e.remove(B.g),B.glow.material.dispose(),A.delete(u))', '(e.remove(B.g),B.g
 rep('clear(){for(let[,f]of A)e.remove(f.g);A.clear()}', 'clear(){for(let[,f]of A)e.remove(f.g),f.glow.geometry.dispose(),f.glow.material.dispose();A.clear()}', 'clovers cleared');
 rep('function iw(i,t=null){', 'function __crateFree(r){for(let o of[r.crate,r.chute,r.marker,r.disc,r.beam])o.traverse(q=>q.geometry&&q.geometry.dispose());for(let o of[r.marker,r.disc,r.beam])o.material.dispose()}function iw(i,t=null){', 'crate free');
 rep('o.has(f)||(e.remove(r.g),n.delete(f))},clear(){for(let[,a]of n)e.remove(a.g);n.clear()}', 'o.has(f)||(e.remove(r.g),__crateFree(r),n.delete(f))},clear(){for(let[,a]of n)e.remove(a.g),__crateFree(a);n.clear()}', 'crates gone');
+// the torch animation baked into v24 is replaced by the current Blender export (torch_blender.json: straight wrist, upright torch)
+{ const a = s.indexOf('var __TORCH_DATA='), end = ';window.__TORCH_DATA=__TORCH_DATA;', b = s.indexOf(end, a);
+  if (a < 0 || b < 0) throw new Error('torch data: not found');
+  s = s.slice(0, a) + 'var __TORCH_DATA=' + fs.readFileSync(new URL('./torch_blender.json', import.meta.url), 'utf8').trim() + s.slice(b); }
 if (process.env.PG_RELEASE === '1') rep('__PERF.init(t,e);', '', 'fps box');
 fs.writeFileSync(outp, s); console.log('ok', s.length);
